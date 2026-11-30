@@ -1,0 +1,425 @@
+/* Post Studio — core: formats, fonts, text layout, shapes, canvas renderer, storage. */
+(function () {
+  'use strict';
+  const PS = (window.PS = window.PS || {});
+
+  PS.uid = () => Math.random().toString(36).slice(2, 10);
+  PS.clone = (o) => JSON.parse(JSON.stringify(o));
+
+  /* ---------------- Formats ---------------- */
+  PS.FORMATS = [
+    { id: 'ig_post', name: 'Instagram Post', sub: 'Square 1:1', w: 1080, h: 1080 },
+    { id: 'ig_portrait', name: 'Instagram Portrait', sub: 'Feed 4:5', w: 1080, h: 1350 },
+    { id: 'story', name: 'Story / Reel', sub: 'Instagram · Facebook · TikTok', w: 1080, h: 1920 },
+    { id: 'fb_post', name: 'Facebook Post', sub: 'Landscape', w: 1200, h: 630 },
+    { id: 'li_post', name: 'LinkedIn Post', sub: 'Landscape', w: 1200, h: 627 },
+    { id: 'x_post', name: 'X / Twitter Post', sub: '16:9', w: 1600, h: 900 },
+    { id: 'yt_thumb', name: 'YouTube Thumbnail', sub: '16:9', w: 1280, h: 720 },
+    { id: 'pin', name: 'Pinterest Pin', sub: '2:3', w: 1000, h: 1500 },
+  ];
+  PS.formatById = (id) => PS.FORMATS.find((f) => f.id === id);
+  PS.formatOf = (w, h) => PS.FORMATS.find((f) => f.w === w && f.h === h);
+  PS.formatLabel = (w, h) => {
+    const f = PS.formatOf(w, h);
+    return f ? f.name : 'Custom size';
+  };
+
+  /* ---------------- Fonts ---------------- */
+  // Weights each family ships with on Google Fonts (keep in sync with the <link> in index.html).
+  PS.FONTS = [
+    { name: 'Inter', w: [400, 700, 800], i: true },
+    { name: 'Poppins', w: [400, 700, 800], i: true },
+    { name: 'Montserrat', w: [400, 700, 800], i: true },
+    { name: 'Raleway', w: [400, 700, 800], i: true },
+    { name: 'Space Grotesk', w: [400, 700] },
+    { name: 'Playfair Display', w: [400, 700], i: true },
+    { name: 'DM Serif Display', w: [400], i: true },
+    { name: 'Lora', w: [400, 700], i: true },
+    { name: 'Roboto Slab', w: [400, 700] },
+    { name: 'Bebas Neue', w: [400] },
+    { name: 'Anton', w: [400] },
+    { name: 'Oswald', w: [400, 700] },
+    { name: 'Pacifico', w: [400] },
+    { name: 'Caveat', w: [400, 700] },
+  ];
+
+  const timeout = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  PS.loadFonts = async function () {
+    const link = document.getElementById('gfonts');
+    if (link && !link.sheet) {
+      await Promise.race([new Promise((r) => { link.onload = link.onerror = r; }), timeout(4000)]);
+    }
+    if (!document.fonts || !document.fonts.load) return;
+    const jobs = [];
+    for (const f of PS.FONTS) {
+      for (const w of f.w) {
+        jobs.push(document.fonts.load(`${w} 40px "${f.name}"`));
+        if (f.i) jobs.push(document.fonts.load(`italic ${w} 40px "${f.name}"`));
+      }
+    }
+    await Promise.race([Promise.allSettled(jobs), timeout(6000)]);
+  };
+
+  PS.cssFont = (fam) => `"${fam}", sans-serif`;
+  PS.font = (e) => `${e.italic ? 'italic ' : ''}${e.fontWeight || 400} ${e.fontSize}px ${PS.cssFont(e.fontFamily)}`;
+
+  /* ---------------- Text layout (shared by editor DOM + export canvas) ---------------- */
+  const mc = document.createElement('canvas').getContext('2d');
+  const layoutCache = new Map();
+  PS.clearTextCache = () => layoutCache.clear();
+
+  function wrapPara(para, maxW, measure) {
+    const out = [];
+    let line = null;
+    for (const word of para.split(' ')) {
+      const cand = line === null ? word : line + ' ' + word;
+      if (measure(cand) <= maxW) { line = cand; continue; }
+      if (line !== null) { out.push(line); line = null; }
+      if (measure(word) <= maxW) { line = word; continue; }
+      let chunk = '';
+      for (const ch of [...word]) {
+        if (chunk && measure(chunk + ch) > maxW) { out.push(chunk); chunk = ch; } else chunk += ch;
+      }
+      line = chunk;
+    }
+    out.push(line === null ? '' : line);
+    return out;
+  }
+
+  PS.layoutText = function (e) {
+    const text = e.uppercase ? (e.text || '').toUpperCase() : e.text || '';
+    const key = [text, e.fontFamily, e.fontSize, e.fontWeight, e.italic, e.letterSpacing, e.w, e.lineHeight, e.align].join('\u0001');
+    const hit = layoutCache.get(key);
+    if (hit) return hit;
+    mc.font = PS.font(e);
+    const ls = e.letterSpacing || 0;
+    const measure = (s) => mc.measureText(s).width + ls * [...s].length;
+    const maxW = Math.max(1, e.w) + 0.5;
+    const lines = [];
+    for (const p of text.split('\n')) lines.push(...wrapPara(p, maxW, measure));
+    const lineH = e.fontSize * (e.lineHeight || 1.2);
+    const m = mc.measureText('Hg');
+    const asc = m.fontBoundingBoxAscent != null ? m.fontBoundingBoxAscent : e.fontSize * 0.8;
+    const desc = m.fontBoundingBoxDescent != null ? m.fontBoundingBoxDescent : e.fontSize * 0.2;
+    const xs = lines.map((l) => {
+      const lw = measure(l);
+      if (e.align === 'center') return (e.w - lw) / 2;
+      if (e.align === 'right') return e.w - lw;
+      return 0;
+    });
+    const r = { lines, xs, lineH, height: Math.max(lineH, lines.length * lineH), asc, desc };
+    if (layoutCache.size > 3000) layoutCache.clear();
+    layoutCache.set(key, r);
+    return r;
+  };
+
+  PS.fitText = function (e) {
+    if (e.type === 'text') e.h = Math.round(PS.layoutText(e).height * 100) / 100;
+  };
+
+  PS.textShadow = (e) => ({ x: 0, y: Math.max(2, e.fontSize * 0.05), blur: Math.max(4, e.fontSize * 0.16), color: 'rgba(0,0,0,0.38)' });
+  PS.boxShadow = () => ({ x: 0, y: 10, blur: 28, color: 'rgba(0,0,0,0.28)' });
+
+  /* ---------------- Shapes (SVG path strings, used by DOM <svg> and canvas Path2D) ---------------- */
+  const n = (v) => Math.round(v * 100) / 100;
+  // Scale a normalized path (coords in 0..1, x/y pairs) to w×h. Supports M L C Q Z only.
+  function norm(str, w, h) {
+    let i = 0;
+    return str.replace(/-?\d*\.?\d+/g, (num) => n(parseFloat(num) * (i++ % 2 === 0 ? w : h)));
+  }
+  function roundRect(w, h, r) {
+    r = Math.max(0, Math.min(r || 0, w / 2, h / 2));
+    if (!r) return `M0,0 H${n(w)} V${n(h)} H0 Z`;
+    return `M${n(r)},0 H${n(w - r)} A${n(r)},${n(r)} 0 0 1 ${n(w)},${n(r)} V${n(h - r)} A${n(r)},${n(r)} 0 0 1 ${n(w - r)},${n(h)} H${n(r)} A${n(r)},${n(r)} 0 0 1 0,${n(h - r)} V${n(r)} A${n(r)},${n(r)} 0 0 1 ${n(r)},0 Z`;
+  }
+  function polygon(w, h, pts) {
+    return 'M' + pts.map(([x, y]) => `${n(x * w)},${n(y * h)}`).join(' L') + ' Z';
+  }
+  function star(w, h, points = 5, inner = 0.42) {
+    const pts = [];
+    for (let k = 0; k < points * 2; k++) {
+      const r = k % 2 === 0 ? 0.5 : 0.5 * inner;
+      const a = -Math.PI / 2 + (k * Math.PI) / points;
+      pts.push([0.5 + r * Math.cos(a), 0.5 + r * Math.sin(a) + 0.03]);
+    }
+    return polygon(w, h, pts);
+  }
+  PS.SHAPES = {
+    rect: (w, h, r) => roundRect(w, h, r),
+    ellipse: (w, h) => `M0,${n(h / 2)} A${n(w / 2)},${n(h / 2)} 0 1 0 ${n(w)},${n(h / 2)} A${n(w / 2)},${n(h / 2)} 0 1 0 0,${n(h / 2)} Z`,
+    triangle: (w, h) => polygon(w, h, [[0.5, 0], [1, 1], [0, 1]]),
+    diamond: (w, h) => polygon(w, h, [[0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]]),
+    hexagon: (w, h) => polygon(w, h, [[0.25, 0], [0.75, 0], [1, 0.5], [0.75, 1], [0.25, 1], [0, 0.5]]),
+    star: (w, h) => star(w, h),
+    burst: (w, h) => star(w, h, 12, 0.78),
+    arrow: (w, h) => polygon(w, h, [[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]),
+    heart: (w, h) => norm('M.5,.95 C.2,.72 0,.52 0,.3 C0,.12 .14,0 .3,0 C.4,0 .47,.06 .5,.15 C.53,.06 .6,0 .7,0 C.86,0 1,.12 1,.3 C1,.52 .8,.72 .5,.95 Z', w, h),
+    bubble: (w, h) => norm('M.1,0 L.9,0 Q1,0 1,.1 L1,.65 Q1,.75 .9,.75 L.42,.75 L.2,1 L.24,.75 L.1,.75 Q0,.75 0,.65 L0,.1 Q0,0 .1,0 Z', w, h),
+  };
+  PS.shapePath = (e) => (PS.SHAPES[e.shape] || PS.SHAPES.rect)(e.w, e.h, e.radius || 0);
+
+  /* ---------------- Images & uploads ---------------- */
+  PS.uploads = new Map(); // id -> {id, src, w, h, name, created}
+  PS.resolveSrc = (src) => {
+    if (!src) return null;
+    if (src.startsWith('upload:')) {
+      const u = PS.uploads.get(src.slice(7));
+      return u ? u.src : null;
+    }
+    return src;
+  };
+  const imgCache = new Map();
+  PS.loadImage = (src) => {
+    if (!src) return Promise.resolve(null);
+    if (!imgCache.has(src)) {
+      imgCache.set(src, new Promise((res) => {
+        const im = new Image();
+        if (!src.startsWith('data:') && !src.startsWith('blob:')) im.crossOrigin = 'anonymous';
+        im.onload = () => res(im);
+        im.onerror = () => res(null);
+        im.src = src;
+      }));
+    }
+    return imgCache.get(src);
+  };
+
+  PS.readFileAsDataURL = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(r.result);
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(file);
+  });
+
+  PS.saveUpload = async function (file) {
+    let src = await PS.readFileAsDataURL(file);
+    let img = await PS.loadImage(src);
+    if (!img) throw new Error('Could not read image ' + file.name);
+    let w = img.naturalWidth || 1000, h = img.naturalHeight || 1000;
+    const MAX = 2400;
+    if (Math.max(w, h) > MAX && !/svg/.test(file.type)) {
+      const s = MAX / Math.max(w, h);
+      const c = document.createElement('canvas');
+      c.width = Math.round(w * s); c.height = Math.round(h * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      src = /png|webp|gif/.test(file.type) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.9);
+      w = c.width; h = c.height;
+    }
+    const rec = { id: PS.uid(), src, w, h, name: file.name || 'image', created: Date.now() };
+    await PS.db.put('uploads', rec);
+    PS.uploads.set(rec.id, rec);
+    return rec;
+  };
+
+  PS.loadUploads = async function () {
+    const all = (await PS.db.all('uploads')) || [];
+    all.sort((a, b) => b.created - a.created);
+    PS.uploads = new Map(all.map((u) => [u.id, u]));
+  };
+
+  /* ---------------- Canvas renderer (export + thumbnails) ---------------- */
+  PS.cssGradient = (g) => `linear-gradient(${g.angle}deg, ${g.from}, ${g.to})`;
+  function canvasGradient(ctx, w, h, g) {
+    const a = (g.angle * Math.PI) / 180;
+    const dx = Math.sin(a), dy = -Math.cos(a);
+    const len = Math.abs(w * dx) + Math.abs(h * dy);
+    const cx = w / 2, cy = h / 2;
+    const grad = ctx.createLinearGradient(cx - (dx * len) / 2, cy - (dy * len) / 2, cx + (dx * len) / 2, cy + (dy * len) / 2);
+    grad.addColorStop(0, g.from);
+    grad.addColorStop(1, g.to);
+    return grad;
+  }
+  function drawCover(ctx, img, w, h) {
+    const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+    const s = Math.max(w / iw, h / ih);
+    ctx.drawImage(img, (w - iw * s) / 2, (h - ih * s) / 2, iw * s, ih * s);
+  }
+  function setShadow(ctx, sh, scale) {
+    ctx.shadowColor = sh.color;
+    ctx.shadowOffsetX = sh.x * scale;
+    ctx.shadowOffsetY = sh.y * scale;
+    ctx.shadowBlur = sh.blur * scale;
+  }
+  function clearShadow(ctx) {
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+  }
+  PS.imageFilter = (e) => {
+    const b = e.brightness ?? 100, c = e.contrast ?? 100, s = e.saturation ?? 100;
+    if (b === 100 && c === 100 && s === 100) return 'none';
+    return `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+  };
+
+  async function drawElement(ctx, e, scale) {
+    ctx.save();
+    ctx.globalAlpha = e.opacity ?? 1;
+    ctx.translate(e.x + e.w / 2, e.y + e.h / 2);
+    if (e.rotation) ctx.rotate((e.rotation * Math.PI) / 180);
+    ctx.translate(-e.w / 2, -e.h / 2);
+
+    if (e.type === 'text') {
+      const L = PS.layoutText(e);
+      ctx.font = PS.font(e);
+      ctx.fillStyle = e.color || '#000';
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      const ls = e.letterSpacing || 0;
+      const native = 'letterSpacing' in ctx;
+      if (native) ctx.letterSpacing = ls + 'px';
+      if (e.shadow) setShadow(ctx, PS.textShadow(e), scale);
+      L.lines.forEach((line, i) => {
+        const y = i * L.lineH + (L.lineH - (L.asc + L.desc)) / 2 + L.asc;
+        let x = L.xs[i];
+        if (native || !ls) ctx.fillText(line, x, y);
+        else for (const ch of [...line]) { ctx.fillText(ch, x, y); x += ctx.measureText(ch).width + ls; }
+      });
+    } else if (e.type === 'shape') {
+      const path = new Path2D(PS.shapePath(e));
+      const hasFill = e.fill && e.fill !== 'transparent';
+      if (e.shadow) setShadow(ctx, PS.boxShadow(), scale);
+      if (hasFill) { ctx.fillStyle = e.fill; ctx.fill(path); clearShadow(ctx); }
+      if (e.stroke && e.strokeWidth > 0) {
+        ctx.strokeStyle = e.stroke; ctx.lineWidth = e.strokeWidth; ctx.stroke(path);
+      }
+    } else if (e.type === 'image') {
+      const path = new Path2D(PS.SHAPES.rect(e.w, e.h, e.radius || 0));
+      const src = PS.resolveSrc(e.src);
+      const img = src ? await PS.loadImage(src) : null;
+      if (e.shadow) {
+        setShadow(ctx, PS.boxShadow(), scale);
+        ctx.fillStyle = img ? '#000' : e.placeholderColor || '#e5e7eb';
+        ctx.fill(path);
+        clearShadow(ctx);
+      }
+      ctx.save();
+      ctx.clip(path);
+      if (img) {
+        const f = PS.imageFilter(e);
+        if (f !== 'none' && 'filter' in ctx) ctx.filter = f;
+        drawCover(ctx, img, e.w, e.h);
+      } else {
+        ctx.fillStyle = e.placeholderColor || '#e5e7eb';
+        ctx.fillRect(0, 0, e.w, e.h);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  PS.renderToCanvas = async function (d, scale = 1, opts = {}) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(d.width * scale));
+    c.height = Math.max(1, Math.round(d.height * scale));
+    const ctx = c.getContext('2d');
+    ctx.scale(scale, scale);
+    const bg = d.background || {};
+    if (opts.opaque) { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, d.width, d.height); }
+    if (bg.gradient) {
+      ctx.fillStyle = canvasGradient(ctx, d.width, d.height, bg.gradient);
+      ctx.fillRect(0, 0, d.width, d.height);
+    } else if (bg.color && bg.color !== 'transparent') {
+      ctx.fillStyle = bg.color;
+      ctx.fillRect(0, 0, d.width, d.height);
+    }
+    if (bg.image) {
+      const img = await PS.loadImage(PS.resolveSrc(bg.image));
+      if (img) drawCover(ctx, img, d.width, d.height);
+    }
+    for (const e of d.elements) if (!e.hidden) await drawElement(ctx, e, scale);
+    return c;
+  };
+
+  PS.thumbnail = async function (d, maxW = 420) {
+    const s = Math.min(maxW / d.width, maxW / d.height);
+    const c = await PS.renderToCanvas(d, s, { opaque: true });
+    return c.toDataURL('image/jpeg', 0.8);
+  };
+
+  /* ---------------- Design helpers ---------------- */
+  PS.prepareElements = function (elements) {
+    return elements.map((src) => {
+      const e = PS.clone(src);
+      e.id = PS.uid();
+      e.rotation = e.rotation || 0;
+      e.opacity = e.opacity ?? 1;
+      if (e.type === 'text') PS.fitText(e);
+      return e;
+    });
+  };
+
+  PS.newDesign = function ({ width, height, name, background, elements }) {
+    return {
+      id: PS.uid(),
+      name: name || 'Untitled design',
+      width, height,
+      background: PS.clone(background || { color: '#ffffff', gradient: null, image: null }),
+      elements: PS.prepareElements(elements || []),
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  };
+
+  // Fit content into a new canvas size. Elements touching an edge stay pinned to it;
+  // full-bleed shapes/images and full-width text stretch to the new edges.
+  PS.resizeDesign = function (d, W, H) {
+    const ow = d.width, oh = d.height;
+    const s = Math.min(W / ow, H / oh);
+    const ox = (W - ow * s) / 2, oy = (H - oh * s) / 2;
+    const eps = 2;
+    for (const e of d.elements) {
+      const L = e.x <= eps, R = e.x + e.w >= ow - eps, T = e.y <= eps, B = e.y + e.h >= oh - eps;
+      let nx = e.x * s + ox, ny = e.y * s + oy, nw = e.w * s, nh = e.h * s;
+      const stretchable = e.type !== 'text' && !e.rotation;
+      if (stretchable) {
+        if (L && R) { nx = e.x * s; nw = W - e.x * s - (ow - e.x - e.w) * s; }
+        else if (L) nx = e.x * s;
+        else if (R) nx = W - (ow - e.x) * s;
+        if (T && B) { ny = e.y * s; nh = H - e.y * s - (oh - e.y - e.h) * s; }
+        else if (T) ny = e.y * s;
+        else if (B) ny = H - (oh - e.y) * s;
+      } else if (e.type === 'text' && L && R) { nx = 0; nw = W; }
+      e.x = nx; e.y = ny; e.w = nw; e.h = nh;
+      if (e.type === 'text') { e.fontSize *= s; e.letterSpacing = (e.letterSpacing || 0) * s; PS.fitText(e); }
+      if (e.type === 'shape') { e.strokeWidth = (e.strokeWidth || 0) * s; e.radius = (e.radius || 0) * s; }
+      if (e.type === 'image') e.radius = (e.radius || 0) * s;
+    }
+    d.width = W; d.height = H;
+    return d;
+  };
+
+  /* ---------------- Storage (IndexedDB, falls back to memory) ---------------- */
+  PS.db = (function () {
+    const STORES = ['designs', 'templates', 'uploads'];
+    let dbp = null;
+    const mem = Object.fromEntries(STORES.map((s) => [s, new Map()]));
+    let useMem = false;
+    function open() {
+      if (dbp) return dbp;
+      dbp = new Promise((res) => {
+        try {
+          const r = indexedDB.open('post-studio', 1);
+          r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
+          r.onsuccess = () => res(r.result);
+          r.onerror = () => { useMem = true; res(null); };
+          r.onblocked = () => { useMem = true; res(null); };
+        } catch (err) { useMem = true; res(null); }
+      });
+      return dbp;
+    }
+    async function run(store, mode, idbFn, memFn) {
+      const db = await open();
+      if (!db || useMem) return memFn(mem[store]);
+      return new Promise((res, rej) => {
+        const t = db.transaction(store, mode);
+        const req = idbFn(t.objectStore(store));
+        t.oncomplete = () => res(req ? req.result : undefined);
+        t.onerror = () => rej(t.error);
+      });
+    }
+    return {
+      all: (s) => run(s, 'readonly', (st) => st.getAll(), (m) => [...m.values()].map(PS.clone)),
+      get: (s, id) => run(s, 'readonly', (st) => st.get(id), (m) => (m.has(id) ? PS.clone(m.get(id)) : undefined)),
+      put: (s, v) => run(s, 'readwrite', (st) => st.put(v), (m) => { m.set(v.id, PS.clone(v)); }),
+      del: (s, id) => run(s, 'readwrite', (st) => st.delete(id), (m) => { m.delete(id); }),
+    };
+  })();
+})();

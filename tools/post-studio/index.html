@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Post Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link id="gfonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Caveat:wght@400;700&family=DM+Serif+Display:ital@0;1&family=Inter:ital,wght@0,400;0,700;0,800;1,400;1,700&family=Lora:ital,wght@0,400;0,700;1,400;1,700&family=Montserrat:ital,wght@0,400;0,700;0,800;1,400;1,700&family=Oswald:wght@400;700&family=Pacifico&family=Playfair+Display:ital,wght@0,400;0,700;1,400;1,700&family=Poppins:ital,wght@0,400;0,700;0,800;1,400;1,700&family=Raleway:ital,wght@0,400;0,700;0,800;1,400;1,700&family=Roboto+Slab:wght@400;700&family=Space+Grotesk:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="boot" class="boot"><div class="spinner"></div>Loading Post Studio…</div>
+
+<!-- ============ HOME ============ -->
+<div id="home" class="home" hidden>
+  <header class="home-top">
+    <div class="logo"><span class="logo-mark"></span>Post Studio</div>
+    <div class="grow"></div>
+    <button class="btn ghost" id="home-import">Import design file</button>
+    <button class="btn primary" id="home-custom">Custom size</button>
+  </header>
+  <main class="home-main">
+    <section class="hero">
+      <h1>What will you post today?</h1>
+      <p>Pick a size to start from scratch, or start from a template below.</p>
+      <div class="format-row" id="format-row"></div>
+    </section>
+    <section class="home-section" id="designs-section">
+      <div class="section-head"><h2>Your designs</h2></div>
+      <div class="card-grid" id="my-designs"></div>
+    </section>
+    <section class="home-section">
+      <div class="section-head">
+        <h2>Templates</h2>
+        <input class="search" id="tpl-search" type="search" placeholder="Search templates">
+      </div>
+      <div class="chips" id="tpl-filters"></div>
+      <div class="card-grid" id="tpl-grid"></div>
+    </section>
+  </main>
+</div>
+
+<!-- ============ EDITOR ============ -->
+<div id="editor" class="editor" hidden>
+  <header class="editor-top">
+    <button class="tbtn light" id="btn-home" title="Back to home"></button>
+    <input id="design-name" class="name-input" spellcheck="false" aria-label="Design name">
+    <span class="size-badge" id="size-badge"></span>
+    <div class="sep light"></div>
+    <button class="tbtn light" id="btn-undo" title="Undo (Ctrl+Z)"></button>
+    <button class="tbtn light" id="btn-redo" title="Redo (Ctrl+Shift+Z)"></button>
+    <button class="tbtn light text" id="btn-resize" title="Resize design"></button>
+    <span class="save-status" id="save-status">Saved</span>
+    <div class="grow"></div>
+    <button class="tbtn light text" id="btn-more" title="More"></button>
+    <button class="btn white" id="btn-download"></button>
+  </header>
+  <div class="editor-body">
+    <nav class="rail" id="rail"></nav>
+    <aside class="panel" id="panel"></aside>
+    <section class="workspace">
+      <div class="ctx-toolbar" id="ctx-toolbar"></div>
+      <div class="stage-wrap" id="stage-wrap">
+        <div class="stage" id="stage">
+          <div class="page" id="page"></div>
+          <div class="overlay" id="overlay"></div>
+        </div>
+      </div>
+      <footer class="zoombar">
+        <button class="linkbtn" id="btn-shortcuts">Keyboard shortcuts</button>
+        <div class="grow"></div>
+        <button class="tbtn small" id="zoom-out" title="Zoom out">−</button>
+        <input type="range" id="zoom-range" min="5" max="300" value="100" aria-label="Zoom">
+        <button class="tbtn small" id="zoom-in" title="Zoom in">+</button>
+        <button class="linkbtn" id="zoom-label" title="Fit to screen">100%</button>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept="image/*" multiple hidden>
+<input type="file" id="json-input" accept=".json,application/json" hidden>
+<div id="toast" class="toast" hidden></div>
+
+<script src="js/core.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
