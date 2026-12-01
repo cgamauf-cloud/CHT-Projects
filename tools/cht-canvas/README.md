@@ -19,6 +19,7 @@ Fonts load from Google Fonts. If you're offline, the editor still works with sys
   - **Project spotlights:** Project Showcase (6), Before + After (5), Whole-Home Tour (7), Client Story (6), Behind the Build (6, for builders and the trade), Panorama (4: one wide photo flows across every slide), Photo Gallery (5).
   - **Product spotlights:** Product Spotlight (7), Product Feature (5), Product Callouts (5, numbered callouts on a photo), This or That (5, comparison), Partner Spotlight (5).
   - **Education:** Technology Explained (5).
+  - **Client project:** Weber Grill · Behind the Build (9 slides, 4:5), built from the real project photos (`js/project-weber*.js`). Finished slides and captions are in `projects/weber-grill/social/`.
 - **CHT Brand panel**:
   - **Logos:** upload your logo files once and reuse them in every design.
   - **Palette:** click a color to apply it to the selection.

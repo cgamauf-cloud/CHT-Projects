@@ -599,6 +599,9 @@
   PS.BRAND_ICONS = ['display', 'film', 'speaker', 'music', 'bulb', 'shades', 'home', 'keypad', 'wifi', 'shield', 'camera', 'climate', 'sun', 'pin', 'power', 'check', 'arrow', 'phone'];
   PS.makeIcon = icon;
 
+  // Shared building blocks for project-specific carousels (js/project-*.js).
+  PS.CHT_KIT = { C, T, S, I, head, eyebrow, body, mark, logo, counter, swipe, rule, pill, fade, photo, photoLight, page, carousel, ic: (name, x, y, size, color = C.blue, sw = 1.5) => ({ type: 'icon', icon: name, x, y, w: size, h: size, color, strokeWidth: sw }) };
+
   PS.BRAND_TEXT = [
     { name: 'Headline', style: 'font-family:Montserrat;font-weight:700;letter-spacing:.08em;font-size:20px', el: head('Add a headline', 0, 0, 900, 72, C.black) },
     { name: 'Eyebrow', style: 'font-family:Montserrat;font-weight:700;letter-spacing:.2em;font-size:12px;color:#00AEEF', el: eyebrow('Eyebrow label', 0, 0, 700) },
