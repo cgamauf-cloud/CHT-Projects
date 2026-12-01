@@ -16,12 +16,17 @@
   const eyebrow = (text, x, y, w, color = C.blue, o = {}) => T(text, x, y, w, { fontFamily: 'Montserrat', fontSize: 24, fontWeight: 700, uppercase: true, letterSpacing: 6, color, ...o });
   const body = (text, x, y, w, fs, color, o = {}) => T(text, x, y, w, { fontFamily: 'Open Sans', fontSize: fs, fontWeight: 300, lineHeight: 1.5, color, ...o });
   const mark = (x, y, color, o = {}) => T('CHICAGOLAND HOME + THEATRE', x, y, 560, { fontFamily: 'Montserrat', fontSize: 18, fontWeight: 700, letterSpacing: 4, color, ...o });
-  const counter = (n, total, color, o = {}) => T(`${pad(n)} / ${pad(total)}`, 800, 990, 200, { fontFamily: 'Montserrat', fontSize: 20, fontWeight: 700, letterSpacing: 3, color, align: 'right', ...o });
-  const swipe = (color = C.blue, o = {}) => T('SWIPE →', 800, 990, 200, { fontFamily: 'Montserrat', fontSize: 20, fontWeight: 700, letterSpacing: 3, color, align: 'right', ...o });
-  const footer = (n, total, color, o = {}) => [mark(80, 993, color, o), n === 1 ? swipe(C.blue, o) : counter(n, total, color, o)];
+  // Real CHT logo (built in from the CHT Design System). Dark backgrounds get the white logo.
+  const LOGO_AR = 1400 / 828;
+  const logo = (x, y, hh, dark, o = {}) => I(x, y, Math.round(hh * LOGO_AR), hh, { src: dark ? 'brand:white' : 'brand:primary', placeholderColor: 'transparent', ...o });
+  const isDark = (color) => color === C.white;
+  const counter = (n, total, color, o = {}) => T(`${pad(n)} / ${pad(total)}`, 800, 976, 200, { fontFamily: 'Montserrat', fontSize: 20, fontWeight: 700, letterSpacing: 3, color, align: 'right', ...o });
+  const swipe = (color = C.blue, o = {}) => T('SWIPE →', 800, 976, 200, { fontFamily: 'Montserrat', fontSize: 20, fontWeight: 700, letterSpacing: 3, color, align: 'right', ...o });
+  // Footer: logo bottom-left (white on dark slides), counter or swipe cue bottom-right.
+  const footer = (n, total, color, o = {}) => [logo(80, 916, 84, isDark(color), o.shadow ? { shadow: true } : {}), n === 1 ? swipe(C.blue, o) : counter(n, total, color, o)];
   const rule = (x, y, w = 80, color = C.blue, hh = 4) => S('rect', x, y, w, hh, { fill: color });
   const pill = (label, x, y, w, fill, color, o = {}) => [
-    S('rect', x, y, w, 88, { fill, radius: 44, ...(o.stroke ? { fill: 'transparent', stroke: o.stroke, strokeWidth: 3 } : {}) }),
+    S('rect', x, y, w, 88, { fill, radius: 2, ...(o.stroke ? { fill: 'transparent', stroke: o.stroke, strokeWidth: 3 } : {}) }),
     T(label, x, y + 31, w, { fontFamily: 'Montserrat', fontSize: 22, fontWeight: 700, uppercase: true, letterSpacing: 3, color, align: 'center' }),
   ];
   const fade = (y, hh, to = 'rgba(0,0,0,0.85)', angle = 180) => S('rect', 0, y, 1080, hh, { fill: 'transparent', fillGradient: { from: 'rgba(0,0,0,0)', to, angle } });
@@ -49,16 +54,16 @@
       ...footer(2, A, C.white),
     ]),
     page(C.white, [
-      photoLight(0, 0, 1080, 760),
-      eyebrow('The room', 80, 800, 900),
-      body('14 seats, acoustically treated walls and a 150-inch acoustically transparent screen.', 80, 845, 920, 30, C.black, { fontWeight: 400 }),
+      photoLight(0, 0, 1080, 730),
+      eyebrow('The room', 80, 765, 900),
+      body('14 seats, acoustically treated walls and a 150-inch acoustically transparent screen.', 80, 808, 920, 30, C.black, { fontWeight: 400 }),
       ...footer(3, A, C.black),
     ]),
     page(C.white, [
-      photoLight(0, 0, 538, 860),
-      photoLight(542, 0, 538, 860, { placeholderColor: '#dcd7cf' }),
-      eyebrow('Fiber-optic star ceiling', 80, 895, 440, C.black, { fontSize: 18, letterSpacing: 4 }),
-      eyebrow('Equipment rack', 622, 895, 400, C.black, { fontSize: 18, letterSpacing: 4 }),
+      photoLight(0, 0, 538, 800),
+      photoLight(542, 0, 538, 800, { placeholderColor: '#dcd7cf' }),
+      eyebrow('Fiber-optic star ceiling', 80, 835, 440, C.black, { fontSize: 18, letterSpacing: 4 }),
+      eyebrow('Equipment rack', 622, 835, 400, C.black, { fontSize: 18, letterSpacing: 4 }),
       ...footer(4, A, C.black),
     ]),
     page(C.black, [
@@ -91,9 +96,9 @@
   const B = 5;
   const productFeature = carousel('cht-product', 'CHT · Product Feature', 'CHT carousel', [
     page(C.white, [
-      photoLight(140, 110, 800, 590),
-      eyebrow('Installed by CHT', 0, 745, 1080, C.blue, { align: 'center' }),
-      head('Lutron Palladiom keypads', 90, 790, 900, 52, C.black, { align: 'center' }),
+      photoLight(140, 90, 800, 580),
+      eyebrow('Installed by CHT', 0, 712, 1080, C.blue, { align: 'center' }),
+      head('Lutron Palladiom keypads', 90, 755, 900, 52, C.black, { align: 'center' }),
       ...footer(1, B, C.black),
     ]),
     page(C.white, [
@@ -110,9 +115,9 @@
     ]),
     page(C.black, [
       photo(0, 0, 1080, 1080),
-      S('rect', 80, 760, 640, 150, { fill: C.white }),
-      eyebrow('In the room', 120, 792, 560, C.blue, { fontSize: 20, letterSpacing: 5 }),
-      body('Kitchen keypad in satin nickel, Glen Ellyn.', 120, 832, 560, 26, C.black, { fontWeight: 400 }),
+      S('rect', 80, 700, 640, 150, { fill: C.white }),
+      eyebrow('In the room', 120, 732, 560, C.blue, { fontSize: 20, letterSpacing: 5 }),
+      body('Kitchen keypad in satin nickel, Glen Ellyn.', 120, 772, 560, 26, C.black, { fontWeight: 400 }),
       ...footer(3, B, C.white, { shadow: true }),
     ]),
     page(C.taupe, [
@@ -186,8 +191,8 @@
   const D = 5;
   const caption = (text, n) => [
     photo(0, 0, 1080, 1080),
-    fade(760, 320, 'rgba(0,0,0,0.6)'),
-    body(text, 80, 900, 700, 28, C.white, { fontWeight: 400 }),
+    fade(700, 380, 'rgba(0,0,0,0.65)'),
+    body(text, 80, 850, 700, 28, C.white, { fontWeight: 400 }),
     ...footer(n, D, C.white),
   ];
   const gallery = carousel('cht-gallery', 'CHT · Photo Gallery', 'CHT carousel', [
@@ -195,17 +200,16 @@
       photoLight(0, 0, 1080, 860),
       head('Modern lakefront retreat', 80, 900, 760, 34, C.black),
       body('Lake Forest, IL · Whole-home automation', 80, 948, 760, 24, C.char, { fontWeight: 400 }),
-      mark(80, 1010, C.taupe, { fontSize: 14, letterSpacing: 3 }),
       swipe(C.blue, { y: 910 }),
     ]),
     page(C.black, caption('Outdoor audio at golden hour', 2)),
     page(C.black, caption('Great room with hidden speakers', 3)),
     page(C.black, caption('Motorized shades, one-touch scenes', 4)),
     page(C.white, [
-      T('CHICAGOLAND', 0, 420, 1080, { fontFamily: 'Montserrat', fontSize: 56, fontWeight: 700, letterSpacing: 10, color: C.black, align: 'center' }),
-      T('HOME + THEATRE', 0, 500, 1080, { fontFamily: 'Montserrat', fontSize: 30, fontWeight: 700, letterSpacing: 12, color: C.blue, align: 'center' }),
-      rule(490, 580, 100, C.taupe, 3),
-      body('Designed, installed and supported by our team.', 90, 615, 900, 28, C.char, { align: 'center', fontWeight: 400 }),
+      logo(290, 250, 296, false),
+      rule(490, 610, 100, C.taupe, 3),
+      eyebrow('Where design meets desire', 0, 650, 1080, C.black, { align: 'center', fontSize: 22 }),
+      body('Designed, installed and supported by our team.', 90, 700, 900, 28, C.char, { align: 'center', fontWeight: 400 }),
       counter(5, D, C.black),
     ]),
   ]);
@@ -215,11 +219,12 @@
   /* ---------------- Brand elements (Brand panel). Coordinates on a 1080 canvas; scaled on insert. ---------------- */
   const icon = (name, color = C.blue) => ({ type: 'icon', icon: name, x: 0, y: 0, w: 120, h: 120, color, strokeWidth: 1.4 });
   PS.BRAND_ELEMENTS = [
-    { name: 'Wordmark', bg: '#ffffff', els: [mark(0, 0, C.black, { fontSize: 26, letterSpacing: 6, w: 760 })] },
-    { name: 'Wordmark white', bg: '#000000', els: [mark(0, 0, C.white, { fontSize: 26, letterSpacing: 6, w: 760 })] },
-    { name: 'Stacked wordmark', bg: '#ffffff', els: [
-      T('CHICAGOLAND', 0, 0, 600, { fontFamily: 'Montserrat', fontSize: 56, fontWeight: 700, letterSpacing: 10, color: C.black, align: 'center' }),
-      T('HOME + THEATRE', 0, 78, 600, { fontFamily: 'Montserrat', fontSize: 30, fontWeight: 700, letterSpacing: 12, color: C.blue, align: 'center' }),
+    { name: 'Tagline', bg: '#ffffff', els: [eyebrow('Where design meets desire', 0, 0, 800, C.black, { fontSize: 28, letterSpacing: 8 })] },
+    { name: 'Logo + tagline', bg: '#ffffff', els: [logo(181, 0, 200, false), rule(310, 236, 80, C.taupe, 3), eyebrow('Where design meets desire', 0, 266, 700, C.black, { align: 'center', fontSize: 20 })] },
+    { name: 'Wordmark line', bg: '#ffffff', els: [mark(0, 0, C.black, { fontSize: 26, letterSpacing: 6, w: 760 })] },
+    { name: 'Showroom address', bg: '#ffffff', els: [
+      eyebrow('Visit our showroom', 0, 0, 700, C.blue, { fontSize: 20, letterSpacing: 5 }),
+      body('3100 N Tripp Ave, Chicago, IL 60641', 0, 40, 700, 30, C.black, { fontWeight: 400 }),
     ] },
     { name: 'Eyebrow + rule', bg: '#ffffff', els: [eyebrow('Project spotlight', 0, 0, 600), rule(0, 50, 80)] },
     { name: 'Headline', bg: '#ffffff', els: [head('Your headline here', 0, 0, 900, 64, C.black)] },
@@ -257,11 +262,14 @@
     { name: 'Corner frame', bg: '#000000', els: [
       [0, 0, 1, 1], [800, 0, -1, 1], [0, 600, 1, -1], [800, 600, -1, -1],
     ].flatMap(([x, y, dx, dy]) => [S('rect', dx > 0 ? x : x - 80, dy > 0 ? y : y - 4, 80, 4, { fill: C.white }), S('rect', dx > 0 ? x : x - 4, dy > 0 ? y : y - 80, 4, 80, { fill: C.white })]) },
-    { name: 'Photo fade (bottom)', bg: '#b8b0a1', els: [fade(0, 600)], full: 'bottom' },
-    { name: 'Photo fade (top)', bg: '#b8b0a1', els: [S('rect', 0, 0, 1080, 480, { fill: 'transparent', fillGradient: { from: 'rgba(0,0,0,0.75)', to: 'rgba(0,0,0,0)', angle: 180 } })], full: 'top' },
+    { name: 'Photo shade (bottom)', bg: '#b8b0a1', els: [fade(0, 600)], full: 'bottom' },
+    { name: 'Photo shade (top)', bg: '#b8b0a1', els: [S('rect', 0, 0, 1080, 480, { fill: 'transparent', fillGradient: { from: 'rgba(0,0,0,0.75)', to: 'rgba(0,0,0,0)', angle: 180 } })], full: 'top' },
     { name: 'Full-bleed photo', bg: '#ffffff', els: [photoLight(0, 0, 1080, 1080)], full: 'all' },
     { name: 'Half photo', bg: '#ffffff', els: [photoLight(0, 0, 1080, 600)], full: 'top' },
-    { name: 'Circle photo', bg: '#ffffff', els: [photoLight(0, 0, 400, 400, { radius: 200 })] },
+  ];
+  PS.BRAND_LOGOS = [
+    { key: 'primary', name: 'Primary logo', bg: '#ffffff', note: 'White and light backgrounds' },
+    { key: 'white', name: 'White logo', bg: '#000000', note: 'Black, charcoal, CHT Blue and photos' },
   ];
   PS.BRAND_ICONS = ['display', 'film', 'speaker', 'music', 'bulb', 'shades', 'home', 'keypad', 'wifi', 'shield', 'camera', 'climate', 'sun', 'pin', 'power', 'check', 'arrow', 'phone'];
   PS.makeIcon = icon;

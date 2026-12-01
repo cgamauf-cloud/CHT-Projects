@@ -26,6 +26,10 @@ Fonts load from Google Fonts. If you're offline, the editor still works with sys
   - **Text styles:** headline, eyebrow, subhead and body.
   - **Brand elements:** wordmarks, eyebrow + rule, slide counter, swipe tag, CTA buttons, spec list, stat, quote, caption card, location tag, before/after labels, rules, corner frame, photo fades and photo frames.
   - **Technology icons:** 18 line icons.
+- **Real CHT logos** (primary and white), pulled from the CHT Design System in Claude Design, built in (`js/cht-assets.js`). Buttons are rectangular (2px corners) and photos are sharp-cornered, per the design system.
+- **Studio tools:** crop and reposition photos inside frames (double-click a photo), photo looks (B&W, Warm, Cool, Vivid, Soft, Cinema, Golden), flip, group and ungroup (Ctrl+G), multi-select and group scaling, distribute spacing, copy and paste style, photo grid layouts, layout guides (brand margins, center, thirds) and platform safe zones (Story UI, Instagram 3:4 grid crop).
+- **More sizes:** LinkedIn and Facebook covers, YouTube banner, Google Business post, email header, presentation, and print (flyer, postcard, business card, one-pager at 300 dpi). Export as PNG, JPG, ZIP of slides, or PDF sized for print.
+- **Write panel:** an AI copywriter that drafts Instagram, Facebook or LinkedIn captions in CHT's voice from the text on your slides, and suggests headline rewrites. It only works when the app is opened inside Claude.
 - **Slides:** add, duplicate, reorder and delete slides from the strip under the canvas (PageUp/PageDown to move between them). Resize applies to every slide, and Download can save all slides as a ZIP of numbered images.
 
 Brand content lives in `js/cht.js`.

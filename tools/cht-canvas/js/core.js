@@ -16,6 +16,16 @@
     { id: 'x_post', name: 'X / Twitter Post', sub: '16:9', w: 1600, h: 900 },
     { id: 'yt_thumb', name: 'YouTube Thumbnail', sub: '16:9', w: 1280, h: 720 },
     { id: 'pin', name: 'Pinterest Pin', sub: '2:3', w: 1000, h: 1500 },
+    { id: 'li_banner', name: 'LinkedIn Banner', sub: 'Profile / page cover', w: 1584, h: 396, group: 'web' },
+    { id: 'fb_cover', name: 'Facebook Cover', sub: 'Page cover', w: 1640, h: 624, group: 'web' },
+    { id: 'yt_banner', name: 'YouTube Banner', sub: 'Channel art', w: 2560, h: 1440, group: 'web' },
+    { id: 'gbp', name: 'Google Business Post', sub: '4:3', w: 1200, h: 900, group: 'web' },
+    { id: 'email', name: 'Email Header', sub: 'Newsletter banner', w: 1200, h: 400, group: 'web' },
+    { id: 'slides', name: 'Presentation', sub: '16:9 slides', w: 1920, h: 1080, group: 'web' },
+    { id: 'flyer', name: 'Flyer', sub: 'Letter 8.5×11 in · print', w: 2550, h: 3300, dpi: 300, group: 'print' },
+    { id: 'postcard', name: 'Postcard', sub: '6×4 in · print', w: 1800, h: 1200, dpi: 300, group: 'print' },
+    { id: 'bizcard', name: 'Business Card', sub: '3.5×2 in · print', w: 1050, h: 600, dpi: 300, group: 'print' },
+    { id: 'leave_behind', name: 'One-Pager', sub: 'Letter · print', w: 2550, h: 3300, dpi: 300, group: 'print' },
   ];
   PS.formatById = (id) => PS.FORMATS.find((f) => f.id === id);
   PS.formatOf = (w, h) => PS.FORMATS.find((f) => f.w === w && f.h === h);
@@ -195,6 +205,7 @@
   PS.uploads = new Map(); // id -> {id, src, w, h, name, created}
   PS.resolveSrc = (src) => {
     if (!src) return null;
+    if (src.startsWith('brand:')) { const a = PS.BRAND_ASSETS && PS.BRAND_ASSETS[src.slice(6)]; return a ? a.src : null; }
     if (src.startsWith('upload:')) {
       const u = PS.uploads.get(src.slice(7));
       return u ? u.src : null;
@@ -273,9 +284,15 @@
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
   }
   PS.imageFilter = (e) => {
-    const b = e.brightness ?? 100, c = e.contrast ?? 100, s = e.saturation ?? 100;
-    if (b === 100 && c === 100 && s === 100) return 'none';
-    return `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+    const b = e.brightness ?? 100, c = e.contrast ?? 100, s = e.saturation ?? 100, sp = e.sepia || 0, hr = e.hueRotate || 0;
+    if (b === 100 && c === 100 && s === 100 && !sp && !hr) return 'none';
+    return `brightness(${b}%) contrast(${c}%) saturate(${s}%)` + (sp ? ` sepia(${sp}%)` : '') + (hr ? ` hue-rotate(${hr}deg)` : '');
+  };
+  // Where an image sits inside its frame: cover-fit, then zoom (cropZoom ≥ 1) and focal point (cropX/cropY 0..1).
+  PS.coverRect = (iw, ih, w, h, e) => {
+    const s = Math.max(w / iw, h / ih) * Math.max(1, e.cropZoom || 1);
+    const dw = iw * s, dh = ih * s;
+    return { x: (w - dw) * (e.cropX ?? 0.5), y: (h - dh) * (e.cropY ?? 0.5), w: dw, h: dh };
   };
 
   async function drawElement(ctx, e, scale) {
@@ -283,6 +300,7 @@
     ctx.globalAlpha = e.opacity ?? 1;
     ctx.translate(e.x + e.w / 2, e.y + e.h / 2);
     if (e.rotation) ctx.rotate((e.rotation * Math.PI) / 180);
+    if (e.flipX || e.flipY) ctx.scale(e.flipX ? -1 : 1, e.flipY ? -1 : 1);
     ctx.translate(-e.w / 2, -e.h / 2);
 
     if (e.type === 'text') {
@@ -332,7 +350,8 @@
       if (img) {
         const f = PS.imageFilter(e);
         if (f !== 'none' && 'filter' in ctx) ctx.filter = f;
-        drawCover(ctx, img, e.w, e.h);
+        const r = PS.coverRect(img.naturalWidth || img.width, img.naturalHeight || img.height, e.w, e.h, e);
+        ctx.drawImage(img, r.x, r.y, r.w, r.h);
       } else {
         ctx.fillStyle = e.placeholderColor || '#e5e7eb';
         ctx.fillRect(0, 0, e.w, e.h);
@@ -409,6 +428,31 @@
     return d;
   };
   PS.pageDesign = (d, i) => ({ width: d.width, height: d.height, background: d.pages[i].background, elements: d.pages[i].elements });
+
+  /* Minimal PDF writer: one full-page JPEG per page. pages: [{jpeg: Uint8Array, pxW, pxH, ptW, ptH}] */
+  PS.makePdf = function (pages) {
+    const enc = new TextEncoder();
+    const chunks = [], offsets = [];
+    let len = 0;
+    const push = (x) => { const u = typeof x === 'string' ? enc.encode(x) : x; chunks.push(u); len += u.length; };
+    const obj = (n, body) => { offsets[n] = len; push(`${n} 0 obj\n`); body(); push('\nendobj\n'); };
+    push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const n = pages.length, kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+    obj(1, () => push('<< /Type /Catalog /Pages 2 0 R >>'));
+    obj(2, () => push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>`));
+    pages.forEach((pg, i) => {
+      const pn = 3 + i * 3, cn = pn + 1, im = pn + 2;
+      const content = `q ${pg.ptW.toFixed(2)} 0 0 ${pg.ptH.toFixed(2)} 0 0 cm /Im0 Do Q`;
+      obj(pn, () => push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pg.ptW.toFixed(2)} ${pg.ptH.toFixed(2)}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${cn} 0 R >>`));
+      obj(cn, () => push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+      obj(im, () => { push(`<< /Type /XObject /Subtype /Image /Width ${pg.pxW} /Height ${pg.pxH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${pg.jpeg.length} >>\nstream\n`); push(pg.jpeg); push('\nendstream'); });
+    });
+    const xref = len, total = 3 + n * 3;
+    let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+    for (let i = 1; i < total; i++) x += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    push(x + `trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(chunks, { type: 'application/pdf' });
+  };
 
   /* Minimal ZIP writer (stored, no compression — PNG/JPG are already compressed). */
   const CRC = (() => { const t = new Uint32Array(256); for (let k = 0; k < 256; k++) { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[k] = c >>> 0; } return t; })();
