@@ -15,11 +15,10 @@ Fonts load from Google Fonts. If you're offline, the editor still works with sys
 
 ## CHT brand kit
 
-- **Carousel templates** (1080×1080, multi-slide). All four follow the CHT brand rules: Montserrat Bold caps headlines, Open Sans body, CHT Blue/Black/White/Charcoal/Taupe only, and a wordmark + slide counter footer.
-  - *Project Showcase* (6 slides): cover photo, the brief, the room, detail pair, what we installed, CTA.
-  - *Product Feature* (5 slides): product hero, why we spec it, in the room, at a glance, CTA.
-  - *Technology Explained* (5 slides): cover, three numbered points, CTA.
-  - *Photo Gallery* (5 slides): photo-led with minimal captions, plus an end card.
+- **Carousel templates** (1080×1080, multi-slide; use Resize for 4:5). All follow the CHT brand rules: Montserrat Bold caps headlines, Open Sans body, the five brand colors, rectangular buttons, sharp photos, and the real logo with a slide counter in the footer. Sample copy is placeholder text; fact-check product specs before posting.
+  - **Project spotlights:** Project Showcase (6), Before + After (5), Whole-Home Tour (7), Client Story (6), Behind the Build (6, for builders and the trade), Panorama (4: one wide photo flows across every slide), Photo Gallery (5).
+  - **Product spotlights:** Product Spotlight (7), Product Feature (5), Product Callouts (5, numbered callouts on a photo), This or That (5, comparison), Partner Spotlight (5).
+  - **Education:** Technology Explained (5).
 - **CHT Brand panel**:
   - **Logos:** upload your logo files once and reuse them in every design.
   - **Palette:** click a color to apply it to the selection.

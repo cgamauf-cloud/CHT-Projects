@@ -414,7 +414,7 @@
     const box = $('#tpl-filters');
     box.innerHTML = '';
     const used = new Set(PS.TEMPLATES.map((t) => t.format));
-    const opts = [['all', 'All'], ['cht', 'CHT brand'], ['carousels', 'Carousels'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ...PS.FORMATS.filter((f) => used.has(f.id)).map((f) => [f.id, f.name])];
+    const opts = [['all', 'All'], ['cht', 'CHT brand'], ['product', 'Product spotlights'], ['project', 'Project spotlights'], ['carousels', 'All carousels'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ...PS.FORMATS.filter((f) => used.has(f.id)).map((f) => [f.id, f.name])];
     for (const [id, label] of opts) {
       box.append(h('button', { class: 'chip' + (S.tplFilter === id ? ' on' : ''), onclick: () => { S.tplFilter = id; renderTemplateFilters(); renderTemplateGrid(); } }, label));
     }
@@ -433,6 +433,7 @@
     let list = allTemplates();
     if (S.tplFilter === 'mine') list = userTemplates;
     else if (S.tplFilter === 'cht') list = list.filter((t) => t.brand === 'cht');
+    else if (S.tplFilter === 'product' || S.tplFilter === 'project') list = list.filter((t) => t.series === S.tplFilter);
     else if (S.tplFilter === 'carousels') list = list.filter((t) => PS.templatePages(t.design).length > 1);
     else if (S.tplFilter !== 'all') list = list.filter((t) => t.format === S.tplFilter);
     list = list.filter((t) => matchesSearch(t, q));
@@ -444,7 +445,7 @@
       const isUser = userTemplates.includes(t);
       const card = h('div', { class: 'card', tabindex: 0, role: 'button', onclick: () => createAndOpen(designFromTemplate(t)), onkeydown: (ev) => { if (ev.key === 'Enter') createAndOpen(designFromTemplate(t)); } },
         h('div', { class: 'thumb' }, img),
-        h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${PS.formatLabel(t.design.width, t.design.height)} · ${slideCount(t.design) > 1 ? slideCount(t.design) + ' slides' : t.category || 'My template'}`)),
+        h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${PS.formatLabel(t.design.width, t.design.height)} · ${slideCount(t.design) > 1 ? slideCount(t.design) + ' slides' + (t.category ? ' · ' + t.category : '') : t.category || 'My template'}`)),
         isUser ? h('div', { class: 'actions' }, h('button', { title: 'Delete template', html: icon('trash', 16), onclick: async (ev) => {
           ev.stopPropagation();
           if (await confirmModal('Delete template?', `“${t.name}” will be removed from My templates.`, 'Delete', true)) {
@@ -1204,6 +1205,20 @@
     const e = byId(id);
     if (!e || e.type !== 'image') return false;
     e.src = 'upload:' + uploadId;
+    if (e.panoGroup) {
+      // Seamless panorama: the same photo spans every frame in the group, one slide-width each.
+      const u = PS.uploads.get(uploadId);
+      for (const el of S.design.pages.flatMap((pg) => pg.elements).filter((x) => x.panoGroup === e.panoGroup)) {
+        el.src = 'upload:' + uploadId;
+        const n = el.panoCount || 1;
+        const dw0 = u.w * Math.max(el.w / u.w, el.h / u.h);
+        el.cropZoom = Math.max(1, (n * el.w) / dw0);
+        el.cropX = n > 1 ? (el.panoIndex || 0) / (n - 1) : 0.5;
+        el.cropY = 0.5;
+      }
+      toast('Photo placed across all ' + (e.panoCount || 1) + ' slides');
+      renderPageStrip();
+    }
     S.sel = [id];
     renderAll();
     commit();

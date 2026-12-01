@@ -33,7 +33,7 @@
   const photo = (x, y, w, hh, o = {}) => I(x, y, w, hh, { placeholderColor: '#2b2b2b', ...o });
   const photoLight = (x, y, w, hh, o = {}) => I(x, y, w, hh, { placeholderColor: '#e6e2dc', ...o });
   const page = (color, elements) => ({ background: { color, gradient: null, image: null }, elements });
-  const carousel = (id, name, category, pages) => ({ id, name, format: 'ig_post', category, brand: 'cht', design: { width: 1080, height: 1080, pages } });
+  const carousel = (id, name, category, pages, series = 'project') => ({ id, name, format: 'ig_post', category, series, brand: 'cht', design: { width: 1080, height: 1080, pages } });
 
   /* ---------------- Option A: Project Showcase (Black + CHT Blue, cinematic) ---------------- */
   const A = 6;
@@ -120,8 +120,8 @@
       body('Kitchen keypad in satin nickel, Glen Ellyn.', 120, 772, 560, 26, C.black, { fontWeight: 400 }),
       ...footer(3, B, C.white, { shadow: true }),
     ]),
-    page(C.taupe, [
-      eyebrow('At a glance', 80, 150, 900, C.black),
+    page(C.white, [
+      eyebrow('At a glance', 80, 150, 900, C.blue),
       ...[
         ['Controls', 'Lights, shades and scenes'],
         ['Finishes', '20+ metal and glass options'],
@@ -133,7 +133,7 @@
         return [
           eyebrow(k, 80, y + 8, 280, C.black, { fontSize: 18, letterSpacing: 4 }),
           body(v, 380, y, 620, 30, C.black, { fontWeight: 400 }),
-          S('rect', 80, y + 76, 920, 2, { fill: C.black, opacity: 0.25 }),
+          S('rect', 80, y + 76, 920, 2, { fill: C.taupe }),
         ];
       }),
       ...footer(4, B, C.black),
@@ -214,7 +214,332 @@
     ]),
   ]);
 
-  PS.TEMPLATES.unshift(projectShowcase, productFeature, techExplained, gallery);
+
+  /* ======================= More product + project spotlights ======================= */
+  const ic = (name, x, y, size, color = C.blue, sw = 1.5) => ({ type: 'icon', icon: name, x, y, w: size, h: size, color, strokeWidth: sw });
+  const marker = (n, x, y, size = 64, fill = C.blue) => [
+    S('ellipse', x, y, size, size, { fill }),
+    T(String(n), x, y + (size - size * 0.36 * 1.2) / 2, size, { fontFamily: 'Montserrat', fontSize: Math.round(size * 0.36), fontWeight: 700, color: C.white, align: 'center' }),
+  ];
+  const label = (text, x, y, w, color = C.white, fill = C.black) => [
+    S('rect', x, y, w, 56, { fill, radius: 2 }),
+    eyebrow(text, x, y + 17, w, color, { fontSize: 18, letterSpacing: 5, align: 'center' }),
+  ];
+  const ctaSlide = (bg, n, total, title, sub, button, btnFill = C.black) => page(bg, [
+    head(title, 80, 330, 920, 64, bg === C.white ? C.black : C.white),
+    body(sub, 80, 540, 860, 30, bg === C.white ? C.char : C.white, { fontWeight: 400 }),
+    ...pill(button, 80, 660, Math.max(320, button.length * 22 + 80), btnFill, C.white),
+    ...footer(n, total, bg === C.white ? C.black : C.white),
+  ]);
+  const specRows = (rows, y0 = 250, step = 110, labelColor = C.black, valueColor = C.black) => rows.flatMap(([k, v], i) => {
+    const y = y0 + i * step;
+    return [
+      eyebrow(k, 80, y + 8, 280, labelColor, { fontSize: 18, letterSpacing: 4 }),
+      body(v, 380, y, 620, 30, valueColor, { fontWeight: 400 }),
+      S('rect', 80, y + 76, 920, 2, { fill: C.taupe }),
+    ];
+  });
+  const statRows = (stats, color) => stats.flatMap(([big, small], i) => {
+    const y = 230 + i * 210;
+    return [head(big, 80, y, 920, 76, C.blue, { letterSpacing: 4 }), body(small, 80, y + 98, 900, 30, color, { fontWeight: 400, opacity: 0.85 })];
+  });
+  const iconGrid = (items, color) => items.flatMap(([icn, text], i) => {
+    const x = 80 + (i % 3) * 320, y = 230 + Math.floor(i / 3) * 300;
+    return [ic(icn, x, y, 96), head(text, x, y + 130, 280, 24, color)];
+  });
+  const photoCaption = (n, total, eyebrowText, caption) => page(C.black, [
+    photo(0, 0, 1080, 1080),
+    S('rect', 80, 700, 640, 150, { fill: C.white }),
+    eyebrow(eyebrowText, 120, 732, 560, C.blue, { fontSize: 20, letterSpacing: 5 }),
+    body(caption, 120, 772, 560, 26, C.black, { fontWeight: 400 }),
+    ...footer(n, total, C.white, { shadow: true }),
+  ]);
+
+  /* ---- Product: Hero spotlight (7) ---- */
+  const PH = 7;
+  const productHero = carousel('cht-prod-hero', 'CHT · Product Spotlight', 'Product spotlight', [
+    page(C.black, [
+      photo(140, 90, 800, 560),
+      eyebrow('Product spotlight', 0, 700, 1080, C.blue, { align: 'center' }),
+      head('Savant Pro Remote', 90, 745, 900, 60, C.white, { align: 'center' }),
+      body('Your whole home, in one hand', 90, 832, 900, 28, C.white, { align: 'center', opacity: 0.8, fontWeight: 400 }),
+      ...footer(1, PH, C.white),
+    ]),
+    page(C.white, [
+      eyebrow('Why it matters', 80, 200, 900),
+      head('One remote for every room and every scene', 80, 250, 920, 54, C.black),
+      rule(80, 500),
+      body('Lights, shades, music, TV and climate live on one simple screen. The drawer full of remotes is gone.', 80, 540, 860, 32, C.char, { fontWeight: 400 }),
+      ...footer(2, PH, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('Key features', 80, 140, 900),
+      ...[['keypad', 'Tactile buttons', 'Real buttons for volume and play, plus a bright touchscreen.'],
+        ['home', 'Every room', 'Jump between rooms and control them in a tap.'],
+        ['bulb', 'One-touch scenes', 'Movie night, dinner, goodnight. Set it once, enjoy it daily.']]
+        .flatMap(([icn, t, sub], i) => { const y = 230 + i * 200; return [ic(icn, 80, y, 64), head(t, 180, y + 2, 820, 32, C.white), body(sub, 180, y + 50, 820, 26, C.white, { opacity: 0.75, fontWeight: 400 })]; }),
+      ...footer(3, PH, C.white),
+    ]),
+    page(C.white, [
+      eyebrow('At a glance', 80, 150, 900),
+      ...specRows([['Controls', 'Lights, shades, AV, climate'], ['Screen', 'Touchscreen plus hard buttons'], ['Works with', 'Savant whole-home systems'], ['Charging', 'Docking station'], ['Best for', 'Family rooms and theaters']]),
+      ...footer(4, PH, C.black),
+    ]),
+    page(C.white, [
+      photoLight(0, 0, 538, 700), photoLight(542, 0, 538, 700, { placeholderColor: '#dcd7cf' }),
+      eyebrow('Family room', 80, 740, 440, C.blue, { fontSize: 20, letterSpacing: 5 }),
+      body('Movie night in one tap', 80, 780, 440, 26, C.black, { fontWeight: 400 }),
+      eyebrow('Home theater', 622, 740, 400, C.blue, { fontSize: 20, letterSpacing: 5 }),
+      body('Lights dim as the film starts', 622, 780, 400, 26, C.black, { fontWeight: 400 }),
+      ...footer(5, PH, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('Pairs well with', 80, 140, 900),
+      ...[['Motorized shades', 'Quiet, on schedule'], ['Whole-home audio', 'Music in every room'], ['Smart lighting', 'Scenes at a touch']]
+        .flatMap(([t, sub], i) => { const x = 80 + i * 315; return [photo(x, 220, 290, 290, { placeholderColor: '#333333' }), head(t, x, 540, 290, 22, C.white), body(sub, x, 582, 290, 22, C.white, { opacity: 0.7, fontWeight: 400 })]; }),
+      ...footer(6, PH, C.white),
+    ]),
+    ctaSlide(C.blue, 7, PH, 'Try it in our showroom', '3100 N Tripp Ave, Chicago. Book a visit and see it in person.', 'Book a visit'),
+  ], 'product');
+
+  /* ---- Product: Feature callouts (5) ---- */
+  const PC = 5;
+  const productCallouts = carousel('cht-prod-callouts', 'CHT · Product Callouts', 'Product spotlight', [
+    page(C.white, [
+      photoLight(540, 0, 540, 1080),
+      eyebrow('Product spotlight', 80, 330, 420),
+      head('Lutron Palladiom Shades', 80, 380, 420, 52, C.black),
+      rule(80, 600),
+      body('Quiet, precise and made to disappear.', 80, 640, 400, 28, C.char, { fontWeight: 400 }),
+      logo(80, 916, 84, false), swipe(C.white, { shadow: true }),
+    ]),
+    page(C.white, [
+      photoLight(0, 0, 1080, 690),
+      ...marker(1, 280, 180), ...marker(2, 700, 300), ...marker(3, 500, 540),
+      ...[['1', 'Fabrics from sheer to blackout'], ['2', 'Near-silent motor'], ['3', 'Hidden brackets, clean lines']]
+        .flatMap(([n, t], i) => { const y = 725 + i * 58; return [...marker(n, 80, y, 42), body(t, 140, y + 2, 860, 26, C.black, { fontWeight: 400 })]; }),
+      ...footer(2, PC, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('By the numbers', 80, 140, 900),
+      ...statRows([['One tap', 'opens every shade in the room'], ['Zero', 'visible cords or wires'], ['Sunrise', 'shades rise on your schedule']], C.white),
+      ...footer(3, PC, C.white),
+    ]),
+    page(C.white, [
+      eyebrow('Fabrics + finishes', 80, 140, 900),
+      ...['Sheer', 'Linen', 'Charcoal', 'Blackout'].flatMap((t, i) => { const x = 80 + i * 235; return [photoLight(x, 230, 215, 215, { placeholderColor: i % 2 ? '#dcd7cf' : '#e6e2dc' }), eyebrow(t, x, 470, 215, C.black, { fontSize: 16, letterSpacing: 4 })]; }),
+      rule(80, 560, 920, C.taupe, 2),
+      body('Ask us for fabric samples to see in your own light.', 80, 600, 860, 30, C.char, { fontWeight: 400 }),
+      ...footer(4, PC, C.black),
+    ]),
+    ctaSlide(C.white, 5, PC, 'Shades that move with your day', 'Book a consultation and see fabrics in person.', 'Book a consultation', C.blue),
+  ], 'product');
+
+  /* ---- Product: This or that (5) ---- */
+  const PT = 5;
+  const compareCol = (x, title, sub, items, dark) => [
+    eyebrow(title, x, 150, 400, C.blue),
+    head(sub, x, 200, 400, 40, dark ? C.white : C.black),
+    ...items.flatMap((t, i) => { const y = 360 + i * 110; return [S('rect', x, y + 12, 12, 12, { fill: C.blue }), body(t, x + 30, y, 370, 26, dark ? C.white : C.black, { fontWeight: 400 })]; }),
+  ];
+  const productCompare = carousel('cht-prod-compare', 'CHT · This or That', 'Product spotlight', [
+    page(C.char, [
+      ic('film', 330, 160, 120), ic('display', 630, 160, 120),
+      eyebrow('This or that', 0, 340, 1080, C.blue, { align: 'center' }),
+      head('Projector or TV?', 90, 390, 900, 84, C.white, { align: 'center' }),
+      body('How we help clients choose the right screen', 90, 600, 900, 30, C.white, { align: 'center', opacity: 0.8, fontWeight: 400 }),
+      ...footer(1, PT, C.white),
+    ]),
+    page(C.black, [
+      S('rect', 540, 0, 540, 1080, { fill: C.white }),
+      ...compareCol(80, 'Projector', 'The cinema experience', ['Image 120 inches and up', 'Best in a light-controlled room', 'Screen can hide away'], true),
+      ...compareCol(620, 'Television', 'Bright and simple', ['Great in bright rooms', 'Sizes up to about 100 inches', 'Mounts flush on the wall'], false),
+      logo(80, 916, 84, true), counter(2, PT, C.black),
+    ]),
+    page(C.white, [
+      photo(0, 0, 538, 800), photoLight(542, 0, 538, 800),
+      eyebrow('Projector · basement theater', 80, 835, 440, C.black, { fontSize: 16, letterSpacing: 4 }),
+      eyebrow('TV · family room', 622, 835, 400, C.black, { fontSize: 16, letterSpacing: 4 }),
+      ...footer(3, PT, C.black),
+    ]),
+    page(C.white, [
+      eyebrow('Our take', 80, 200, 900),
+      head('Choose for the room, not the spec sheet', 80, 250, 920, 54, C.black),
+      rule(80, 500),
+      body('Light, seating distance and how you watch matter more than any single number. We design around how you live.', 80, 540, 860, 32, C.char, { fontWeight: 400 }),
+      ...footer(4, PT, C.black),
+    ]),
+    ctaSlide(C.black, 5, PT, 'Not sure which is right?', 'Book a consultation. We will walk your space and show you both.', 'Book a consultation', C.blue),
+  ], 'product');
+
+  /* ---- Product: Partner spotlight (5) ---- */
+  const PP = 5;
+  const partnerSpot = carousel('cht-partner', 'CHT · Partner Spotlight', 'Product spotlight', [
+    page(C.white, [
+      eyebrow('Partner spotlight', 0, 240, 1080, C.blue, { align: 'center' }),
+      photoLight(290, 300, 500, 280),
+      head('Savant', 90, 640, 900, 64, C.black, { align: 'center' }),
+      body('Our platform of choice for whole-home control', 90, 735, 900, 28, C.char, { align: 'center', fontWeight: 400 }),
+      ...footer(1, PP, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('Why we partner', 80, 140, 900),
+      ...[['Built to last', 'Reliable hardware we trust in every home.'], ['Beautifully simple', 'An app and remote the whole family uses.'], ['Grows with you', 'Add rooms and features over time.']]
+        .flatMap(([t, sub], i) => { const y = 240 + i * 220; return [rule(80, y, 60), head(t, 80, y + 30, 920, 34, C.white), body(sub, 80, y + 82, 880, 28, C.white, { opacity: 0.8, fontWeight: 400 })]; }),
+      ...footer(2, PP, C.white),
+    ]),
+    page(C.white, [
+      eyebrow('What it runs in your home', 80, 140, 900),
+      ...iconGrid([['bulb', 'Lighting'], ['shades', 'Shades'], ['music', 'Music'], ['display', 'Video'], ['climate', 'Climate'], ['shield', 'Security']], C.black),
+      ...footer(3, PP, C.black),
+    ]),
+    photoCaption(4, PP, 'In the home', 'Savant control in a Hinsdale great room.'),
+    ctaSlide(C.blue, 5, PP, 'Ready to simplify your home?', 'Book a consultation to see Savant in action.', 'Book a consultation'),
+  ], 'product');
+
+  /* ---- Project: Before + after (5) ---- */
+  const BA = 5;
+  const beforeAfter = carousel('cht-before-after', 'CHT · Before + After', 'Project spotlight', [
+    page(C.black, [
+      photo(0, 0, 538, 1080), photo(542, 0, 538, 1080, { placeholderColor: '#3a3a3a' }),
+      ...label('Before', 40, 40, 180), ...label('After', 582, 40, 180, C.white, C.blue),
+      fade(520, 560),
+      head('From empty basement to private cinema', 80, 730, 920, 46, C.white),
+      ...footer(1, BA, C.white),
+    ]),
+    page(C.black, [photo(0, 0, 1080, 1080), ...label('Before', 80, 80, 180), fade(700, 380, 'rgba(0,0,0,0.65)'),
+      body('An unfinished basement with no wiring and one small window.', 80, 790, 760, 28, C.white, { fontWeight: 400 }), ...footer(2, BA, C.white)]),
+    page(C.black, [photo(0, 0, 1080, 1080), ...label('After', 80, 80, 180, C.white, C.blue), fade(700, 380, 'rgba(0,0,0,0.65)'),
+      body('A 12-seat theater with Dolby Atmos sound and a 4K laser image.', 80, 790, 760, 28, C.white, { fontWeight: 400 }), ...footer(3, BA, C.white)]),
+    page(C.white, [
+      eyebrow('What changed', 80, 150, 900),
+      ...['Full room design and acoustics', 'Dolby Atmos 7.2.4 sound', '4K laser projection', 'Lighting scenes and one remote', 'Clean, hidden wiring throughout']
+        .flatMap((t, i) => { const y = 240 + i * 110; return [ic('check', 80, y - 4, 44), head(t, 150, y, 850, 28, C.black)]; }),
+      ...footer(4, BA, C.black),
+    ]),
+    ctaSlide(C.blue, 5, BA, 'Your before starts here', 'Book a consultation and let us plan your space.', 'Book a consultation'),
+  ]);
+
+  /* ---- Project: Whole-home tour (7) ---- */
+  const HT = 7;
+  const room = (n, name, title, line) => page(C.white, [
+    photoLight(0, 0, 1080, 700),
+    T(pad(n - 1), 80, 735, 120, { fontFamily: 'Montserrat', fontSize: 28, fontWeight: 700, color: C.taupe, letterSpacing: 2 }),
+    eyebrow(name, 150, 740, 700, C.blue),
+    head(title, 80, 785, 920, 34, C.black),
+    body(line, 80, 836, 920, 26, C.char, { fontWeight: 400 }),
+    logo(80, 916, 84, false), counter(n, HT, C.black),
+  ]);
+  const homeTour = carousel('cht-home-tour', 'CHT · Whole-Home Tour', 'Project spotlight', [
+    page(C.black, [
+      photo(0, 0, 1080, 1080), fade(400, 680),
+      eyebrow('Whole-home tour', 80, 625, 900),
+      head('Inside a smart lake house', 80, 670, 920, 64, C.white),
+      body('Lake Forest, Illinois', 80, 845, 900, 28, C.white, { fontWeight: 400 }),
+      ...footer(1, HT, C.white),
+    ]),
+    room(2, 'Great room', 'Hidden speakers, one-touch scenes', 'Music and light with no visible equipment.'),
+    room(3, 'Kitchen', 'Keypads that match the hardware', 'Lights, shades and music by the island.'),
+    room(4, 'Primary suite', 'Wake up with the sun', 'Shades rise and lights warm on schedule.'),
+    room(5, 'Outdoor', 'Sound for the whole yard', 'Landscape speakers tuned for every zone.'),
+    room(6, 'Theater', 'The best seat in the house', 'Atmos sound and a 4K laser image.'),
+    page(C.black, [
+      eyebrow('Systems in this home', 80, 120, 900),
+      ...iconGrid([['bulb', 'Lighting'], ['shades', 'Shades'], ['speaker', 'Audio'], ['display', 'Video'], ['climate', 'Climate'], ['wifi', 'Network']], C.white).map((e) => ({ ...e, y: e.y - 40 })),
+      ...pill('Plan your home', 80, 760, 380, C.blue, C.white).map((e) => ({ ...e, y: e.y - 20 })),
+      logo(80, 916, 84, true), counter(7, HT, C.white),
+    ]),
+  ]);
+
+  /* ---- Project: Client story (6) ---- */
+  const CS = 6;
+  const clientStory = carousel('cht-client-story', 'CHT · Client Story', 'Project spotlight', [
+    page(C.white, [
+      T('“', 80, 120, 200, { fontFamily: 'Montserrat', fontSize: 200, fontWeight: 700, color: C.taupe, lineHeight: 1 }),
+      body('We use the theater every night. It just works, and it looks incredible.', 80, 330, 900, 50, C.black, { fontWeight: 300, lineHeight: 1.35 }),
+      eyebrow('Client name · City', 80, 600, 900, C.blue, { fontSize: 20, letterSpacing: 5 }),
+      ...footer(1, CS, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('The challenge', 80, 200, 900),
+      head('A great room full of boxes and remotes', 80, 250, 920, 52, C.white),
+      rule(80, 500),
+      body('Five remotes, visible speakers and a TV that took over the room.', 80, 540, 860, 32, C.white, { opacity: 0.82, fontWeight: 400 }),
+      ...footer(2, CS, C.white),
+    ]),
+    page(C.white, [
+      photoLight(0, 0, 1080, 560),
+      eyebrow('Our solution', 80, 600, 900),
+      head('Hidden tech, one remote', 80, 645, 920, 40, C.black),
+      body('In-ceiling speakers, a frame-style TV and Savant control tie the room together.', 80, 710, 900, 28, C.char, { fontWeight: 400 }),
+      ...footer(3, CS, C.black),
+    ]),
+    page(C.black, [
+      eyebrow('The result', 80, 140, 900),
+      ...statRows([['One remote', 'for the whole room'], ['Zero', 'visible speakers'], ['Every night', 'the family uses it'] ], C.white),
+      ...footer(4, CS, C.white),
+    ]),
+    page(C.black, [photo(0, 0, 1080, 1080), fade(700, 380, 'rgba(0,0,0,0.65)'),
+      body('The finished great room.', 80, 850, 760, 28, C.white, { fontWeight: 400 }), ...footer(5, CS, C.white)]),
+    ctaSlide(C.blue, 6, CS, 'Let us write your story', 'Book a consultation with our design team.', 'Book a consultation'),
+  ]);
+
+  /* ---- Project: Behind the build (6), builder + trade audience ---- */
+  const BB = 6;
+  const step = (n, title, line) => page(C.white, [
+    T(pad(n - 1), 80, 110, 300, { fontFamily: 'Montserrat', fontSize: 120, fontWeight: 700, color: C.blue, lineHeight: 1 }),
+    head(title, 80, 270, 920, 46, C.black),
+    body(line, 80, 345, 860, 30, C.char, { fontWeight: 400 }),
+    photoLight(80, 470, 920, 400),
+    logo(80, 916, 84, false), counter(n, BB, C.black),
+  ]);
+  const behindBuild = carousel('cht-build', 'CHT · Behind the Build', 'Project spotlight', [
+    page(C.black, [
+      photo(0, 0, 1080, 1080), fade(400, 680),
+      eyebrow('Behind the build', 80, 600, 900),
+      head('Anatomy of a theater install', 80, 645, 920, 64, C.white),
+      body('How we build systems that last', 80, 815, 900, 28, C.white, { fontWeight: 400 }),
+      ...footer(1, BB, C.white),
+    ]),
+    step(2, 'Prewire', 'Every cable planned and labeled before the drywall goes up.'),
+    step(3, 'Rack build', 'Equipment built, tested and documented in our shop first.'),
+    step(4, 'Calibration', 'Sound and picture tuned to the room, not the factory.'),
+    step(5, 'Handoff', 'We walk your family through everything, then stay on call.'),
+    page(C.black, [
+      eyebrow('For builders + designers', 80, 290, 900),
+      head('Partner with CHT on your next project', 80, 340, 920, 60, C.white),
+      body('From prewire to handoff, matched to your craftsmanship.', 80, 560, 860, 30, C.white, { opacity: 0.85, fontWeight: 400 }),
+      ...pill('Start a conversation', 80, 670, 440, C.blue, C.white),
+      ...footer(6, BB, C.white),
+    ]),
+  ]);
+
+  /* ---- Project: Seamless panorama (4). One wide photo flows across all slides. ---- */
+  const PA = 4;
+  const pano = (i) => photo(0, 0, 1080, 1080, { panoGroup: 'pano1', panoIndex: i, panoCount: PA });
+  const panorama = carousel('cht-panorama', 'CHT · Panorama', 'Project spotlight', [
+    page(C.black, [pano(0), fade(500, 580),
+      eyebrow('Project spotlight', 80, 690, 900),
+      head('Golden hour on the lake', 80, 735, 920, 56, C.white),
+      logo(80, 916, 84, true), swipe(C.white, { shadow: true })]),
+    page(C.black, [pano(1), fade(700, 380, 'rgba(0,0,0,0.55)'),
+      body('Landscape audio tuned for every zone of the yard.', 80, 850, 760, 28, C.white, { fontWeight: 400 }), logo(80, 916, 84, true), counter(2, PA, C.white, { shadow: true })]),
+    page(C.black, [pano(2), fade(700, 380, 'rgba(0,0,0,0.55)'),
+      body('Lighting scenes that follow the sunset.', 80, 850, 760, 28, C.white, { fontWeight: 400 }), logo(80, 916, 84, true), counter(3, PA, C.white, { shadow: true })]),
+    page(C.black, [pano(3), fade(420, 660),
+      head('Turn your outdoor space into an oasis', 80, 620, 920, 48, C.white),
+      ...pill('Book a consultation', 80, 780, 440, C.blue, C.white).map((e) => ({ ...e, y: e.y - 20 })),
+      logo(80, 916, 84, true), counter(4, PA, C.white, { shadow: true })]),
+  ]);
+  panorama.note = 'Drop one wide photo on any slide and it flows across all four.';
+
+  productFeature.series = 'product';
+  techExplained.series = 'education';
+  PS.TEMPLATES.unshift(
+    projectShowcase, beforeAfter, homeTour, clientStory, behindBuild, panorama, gallery,
+    productHero, productFeature, productCallouts, productCompare, partnerSpot,
+    techExplained,
+  );
 
   /* ---------------- Brand elements (Brand panel). Coordinates on a 1080 canvas; scaled on insert. ---------------- */
   const icon = (name, color = C.blue) => ({ type: 'icon', icon: name, x: 0, y: 0, w: 120, h: 120, color, strokeWidth: 1.4 });
