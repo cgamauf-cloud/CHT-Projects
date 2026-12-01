@@ -1,4 +1,4 @@
-/* Post Studio — core: formats, fonts, text layout, shapes, canvas renderer, storage. */
+/* CHT Canvas — core: formats, fonts, text layout, shapes, canvas renderer, storage. */
 (function () {
   'use strict';
   const PS = (window.PS = window.PS || {});
@@ -27,9 +27,10 @@
   /* ---------------- Fonts ---------------- */
   // Weights each family ships with on Google Fonts (keep in sync with the <link> in index.html).
   PS.FONTS = [
+    { name: 'Montserrat', w: [400, 700, 800], i: true },
+    { name: 'Open Sans', w: [300, 400, 700], i: true },
     { name: 'Inter', w: [400, 700, 800], i: true },
     { name: 'Poppins', w: [400, 700, 800], i: true },
-    { name: 'Montserrat', w: [400, 700, 800], i: true },
     { name: 'Raleway', w: [400, 700, 800], i: true },
     { name: 'Space Grotesk', w: [400, 700] },
     { name: 'Playfair Display', w: [400, 700], i: true },
@@ -159,6 +160,37 @@
   };
   PS.shapePath = (e) => (PS.SHAPES[e.shape] || PS.SHAPES.rect)(e.w, e.h, e.radius || 0);
 
+  /* Line icons on a 24×24 grid (stroked; element type 'icon'). */
+  PS.ICONS = {
+    display: 'M3 4h18v12H3z M8 20h8 M12 16v4',
+    film: 'M3 4h18v16H3z M7 4v16 M17 4v16 M3 8h4 M3 12h4 M3 16h4 M17 8h4 M17 12h4 M17 16h4',
+    speaker: 'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z M12 14m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M12 6.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
+    music: 'M9 18V5l12-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M21 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
+    bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z',
+    shades: 'M3 3h18 M5 3v12h14V3 M5 7h14 M5 11h14 M12 15v3 M10.5 19.5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
+    home: 'M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6',
+    keypad: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 7h4 M10 11h4 M10 15h4',
+    wifi: 'M2 9a15 15 0 0 1 20 0 M5 12.5a10 10 0 0 1 14 0 M8.5 16a5 5 0 0 1 7 0 M12 19.5h.01',
+    shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M9 12l2 2 4-4',
+    camera: 'M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z M12 13m-3.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0',
+    climate: 'M12 12m-8 0a8 8 0 1 0 16 0a8 8 0 1 0-16 0 M12 12V7 M12 12l3.5 2',
+    sun: 'M12 12m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
+    pin: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z M12 9m-2.5 0a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0',
+    power: 'M12 2v10 M6.3 6.3a8 8 0 1 0 11.4 0',
+    check: 'M5 12l5 5L20 7',
+    arrow: 'M4 12h16 M14 6l6 6-6 6',
+    phone: 'M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z',
+  };
+  PS.iconPath = (e) => PS.ICONS[e.icon] || PS.ICONS.check;
+
+  // Gradient endpoints for a CSS-style angle inside a w×h box (shared by SVG and canvas).
+  PS.gradientLine = (w, h, g) => {
+    const a = (g.angle * Math.PI) / 180;
+    const dx = Math.sin(a), dy = -Math.cos(a);
+    const len = Math.abs(w * dx) + Math.abs(h * dy);
+    return { x1: w / 2 - (dx * len) / 2, y1: h / 2 - (dy * len) / 2, x2: w / 2 + (dx * len) / 2, y2: h / 2 + (dy * len) / 2 };
+  };
+
   /* ---------------- Images & uploads ---------------- */
   PS.uploads = new Map(); // id -> {id, src, w, h, name, created}
   PS.resolveSrc = (src) => {
@@ -220,11 +252,8 @@
   /* ---------------- Canvas renderer (export + thumbnails) ---------------- */
   PS.cssGradient = (g) => `linear-gradient(${g.angle}deg, ${g.from}, ${g.to})`;
   function canvasGradient(ctx, w, h, g) {
-    const a = (g.angle * Math.PI) / 180;
-    const dx = Math.sin(a), dy = -Math.cos(a);
-    const len = Math.abs(w * dx) + Math.abs(h * dy);
-    const cx = w / 2, cy = h / 2;
-    const grad = ctx.createLinearGradient(cx - (dx * len) / 2, cy - (dy * len) / 2, cx + (dx * len) / 2, cy + (dy * len) / 2);
+    const L = PS.gradientLine(w, h, g);
+    const grad = ctx.createLinearGradient(L.x1, L.y1, L.x2, L.y2);
     grad.addColorStop(0, g.from);
     grad.addColorStop(1, g.to);
     return grad;
@@ -274,12 +303,20 @@
       });
     } else if (e.type === 'shape') {
       const path = new Path2D(PS.shapePath(e));
-      const hasFill = e.fill && e.fill !== 'transparent';
+      const hasFill = e.fillGradient || (e.fill && e.fill !== 'transparent');
       if (e.shadow) setShadow(ctx, PS.boxShadow(), scale);
-      if (hasFill) { ctx.fillStyle = e.fill; ctx.fill(path); clearShadow(ctx); }
+      if (hasFill) { ctx.fillStyle = e.fillGradient ? canvasGradient(ctx, e.w, e.h, e.fillGradient) : e.fill; ctx.fill(path); clearShadow(ctx); }
       if (e.stroke && e.strokeWidth > 0) {
         ctx.strokeStyle = e.stroke; ctx.lineWidth = e.strokeWidth; ctx.stroke(path);
       }
+    } else if (e.type === 'icon') {
+      if (e.shadow) setShadow(ctx, PS.boxShadow(), scale);
+      ctx.scale(e.w / 24, e.h / 24);
+      ctx.strokeStyle = e.color || '#000';
+      ctx.lineWidth = e.strokeWidth || 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke(new Path2D(PS.iconPath(e)));
     } else if (e.type === 'image') {
       const path = new Path2D(PS.SHAPES.rect(e.w, e.h, e.radius || 0));
       const src = PS.resolveSrc(e.src);
@@ -346,16 +383,56 @@
     });
   };
 
-  PS.newDesign = function ({ width, height, name, background, elements }) {
+  const blankBg = () => ({ color: '#ffffff', gradient: null, image: null });
+  // A design is {id, name, width, height, pages: [{id, background, elements}]}.
+  // Templates may give `pages`, or a single page as `background` + `elements`.
+  PS.templatePages = (t) => t.pages || [{ background: t.background, elements: t.elements || [] }];
+  PS.allElements = (t) => PS.templatePages(t).flatMap((p) => p.elements || []);
+  PS.newDesign = function ({ width, height, name, background, elements, pages }) {
+    const src = pages || [{ background, elements }];
     return {
       id: PS.uid(),
       name: name || 'Untitled design',
       width, height,
-      background: PS.clone(background || { color: '#ffffff', gradient: null, image: null }),
-      elements: PS.prepareElements(elements || []),
+      pages: src.map((p) => ({ id: PS.uid(), background: PS.clone(p.background || blankBg()), elements: PS.prepareElements(p.elements || []) })),
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
+  };
+  // Upgrade designs saved before multi-page support.
+  PS.normalizeDesign = function (d) {
+    if (!Array.isArray(d.pages) || !d.pages.length) {
+      d.pages = [{ id: PS.uid(), background: d.background || blankBg(), elements: d.elements || [] }];
+    }
+    delete d.background; delete d.elements;
+    for (const p of d.pages) { p.id = p.id || PS.uid(); p.background = p.background || blankBg(); p.elements = (p.elements || []).map((e) => ({ ...e, id: e.id || PS.uid() })); }
+    return d;
+  };
+  PS.pageDesign = (d, i) => ({ width: d.width, height: d.height, background: d.pages[i].background, elements: d.pages[i].elements });
+
+  /* Minimal ZIP writer (stored, no compression — PNG/JPG are already compressed). */
+  const CRC = (() => { const t = new Uint32Array(256); for (let k = 0; k < 256; k++) { let c = k; for (let j = 0; j < 8; j++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[k] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = 0xffffffff; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  PS.makeZip = function (files) {
+    const enc = new TextEncoder();
+    const parts = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      const lh = new DataView(new ArrayBuffer(30));
+      lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(12, 0x21, true);
+      lh.setUint32(14, crc, true); lh.setUint32(18, data.length, true); lh.setUint32(22, data.length, true); lh.setUint16(26, name.length, true);
+      parts.push(new Uint8Array(lh.buffer), name, data);
+      const ch = new DataView(new ArrayBuffer(46));
+      ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(14, 0x21, true);
+      ch.setUint32(16, crc, true); ch.setUint32(20, data.length, true); ch.setUint32(24, data.length, true); ch.setUint16(28, name.length, true); ch.setUint32(42, offset, true);
+      central.push(new Uint8Array(ch.buffer), name);
+      offset += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, b) => a + b.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
+    return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
   };
 
   // Fit content into a new canvas size. Elements touching an edge stay pinned to it;
@@ -365,7 +442,8 @@
     const s = Math.min(W / ow, H / oh);
     const ox = (W - ow * s) / 2, oy = (H - oh * s) / 2;
     const eps = 2;
-    for (const e of d.elements) {
+    const all = d.pages ? d.pages.flatMap((p) => p.elements) : d.elements;
+    for (const e of all) {
       const L = e.x <= eps, R = e.x + e.w >= ow - eps, T = e.y <= eps, B = e.y + e.h >= oh - eps;
       let nx = e.x * s + ox, ny = e.y * s + oy, nw = e.w * s, nh = e.h * s;
       const stretchable = e.type !== 'text' && !e.rotation;
@@ -381,6 +459,7 @@
       if (e.type === 'text') { e.fontSize *= s; e.letterSpacing = (e.letterSpacing || 0) * s; PS.fitText(e); }
       if (e.type === 'shape') { e.strokeWidth = (e.strokeWidth || 0) * s; e.radius = (e.radius || 0) * s; }
       if (e.type === 'image') e.radius = (e.radius || 0) * s;
+      if (e.type === 'icon') { const m = Math.min(nw, nh); e.x += (nw - m) / 2; e.y += (nh - m) / 2; e.w = m; e.h = m; }
     }
     d.width = W; d.height = H;
     return d;

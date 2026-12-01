@@ -1,17 +1,34 @@
-# Post Studio
+# CHT Canvas
 
-A lightweight, Canva-style editor for making social media posts from templates. It runs entirely in the browser with no build step, no server and no account. Designs, uploads and your own templates are saved in the browser (IndexedDB).
+Chicagoland Home + Theatre's Canva-style editor for social posts and carousels. It runs entirely in the browser with no build step, no server and no account. Designs, uploads and your own templates are saved in the browser (IndexedDB).
 
 ## Run it
 
 Open `index.html` in Chrome, Edge, Firefox or Safari. To serve it locally instead:
 
 ```bash
-cd tools/post-studio
+cd tools/cht-canvas
 python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
 Fonts load from Google Fonts. If you're offline, the editor still works with system fonts.
+
+## CHT brand kit
+
+- **Carousel templates** (1080×1080, multi-slide). All four follow the CHT brand rules: Montserrat Bold caps headlines, Open Sans body, CHT Blue/Black/White/Charcoal/Taupe only, and a wordmark + slide counter footer.
+  - *Project Showcase* (6 slides): cover photo, the brief, the room, detail pair, what we installed, CTA.
+  - *Product Feature* (5 slides): product hero, why we spec it, in the room, at a glance, CTA.
+  - *Technology Explained* (5 slides): cover, three numbered points, CTA.
+  - *Photo Gallery* (5 slides): photo-led with minimal captions, plus an end card.
+- **CHT Brand panel**:
+  - **Logos:** upload your logo files once and reuse them in every design.
+  - **Palette:** click a color to apply it to the selection.
+  - **Text styles:** headline, eyebrow, subhead and body.
+  - **Brand elements:** wordmarks, eyebrow + rule, slide counter, swipe tag, CTA buttons, spec list, stat, quote, caption card, location tag, before/after labels, rules, corner frame, photo fades and photo frames.
+  - **Technology icons:** 18 line icons.
+- **Slides:** add, duplicate, reorder and delete slides from the strip under the canvas (PageUp/PageDown to move between them). Resize applies to every slide, and Download can save all slides as a ZIP of numbered images.
+
+Brand content lives in `js/cht.js`.
 
 ## What it does
 
@@ -60,6 +77,7 @@ Fonts load from Google Fonts. If you're offline, the editor still works with sys
 | `index.html` | App shell |
 | `css/app.css` | Styles |
 | `js/core.js` | Formats, fonts, text layout, shape paths, canvas renderer (export and thumbnails) and IndexedDB storage |
+| `js/cht.js` | CHT brand kit: carousel templates, brand elements, text styles, icons |
 | `js/templates.js` | Built-in templates and text combinations. Add your own here, or use "Save as my template" in the app |
 | `js/app.js` | Home screen and editor UI |
 

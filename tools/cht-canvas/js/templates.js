@@ -1,4 +1,4 @@
-/* Post Studio — built-in templates. Coordinates are in the template's native pixel size.
+/* CHT Canvas — built-in templates. Coordinates are in the template's native pixel size.
    Image elements with src:null are placeholder frames: drop or upload a photo to fill them. */
 (function () {
   'use strict';

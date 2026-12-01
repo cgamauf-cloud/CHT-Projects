@@ -1,4 +1,4 @@
-/* Post Studio — home screen + editor UI. */
+/* CHT Canvas — home screen + editor UI. */
 (function () {
   'use strict';
   const PS = window.PS;
@@ -155,6 +155,10 @@
     { from: '#a18cd1', to: '#fbc2eb', angle: 135 }, { from: '#fceabb', to: '#f8b500', angle: 160 },
     { from: '#43e97b', to: '#38f9d7', angle: 135 }, { from: '#30cfd0', to: '#330867', angle: 160 },
   ];
+  const OVERLAY_GRADIENTS = [
+    { from: 'rgba(0,0,0,0)', to: 'rgba(0,0,0,0.85)', angle: 180 }, { from: 'rgba(0,0,0,0.85)', to: 'rgba(0,0,0,0)', angle: 180 },
+    { from: 'rgba(255,255,255,0)', to: 'rgba(255,255,255,0.95)', angle: 180 }, { from: 'rgba(0,174,239,0)', to: 'rgba(0,174,239,0.9)', angle: 180 },
+  ];
   const EMOJI = ['⭐', '🔥', '❤️', '✨', '🎉', '📣', '✅', '👉', '💡', '📍', '🛍️', '🎁', '🎄', '☀️', '🌸', '☕', '📸', '🚀'];
   const SHAPE_ITEMS = [
     { label: 'Square', shape: 'rect' },
@@ -175,7 +179,7 @@
   ];
 
   const brand = {
-    get() { try { return JSON.parse(localStorage.getItem('ps.brandColors') || '[]'); } catch { return []; } },
+    get() { try { const v = localStorage.getItem('ps.brandColors'); return v ? JSON.parse(v) : [...PS.CHT_COLORS]; } catch { return [...PS.CHT_COLORS]; } },
     add(c) { try { const a = brand.get().filter((x) => x !== c); a.unshift(c); localStorage.setItem('ps.brandColors', JSON.stringify(a.slice(0, 16))); } catch {} },
     remove(c) { try { localStorage.setItem('ps.brandColors', JSON.stringify(brand.get().filter((x) => x !== c))); } catch {} },
   };
@@ -196,6 +200,7 @@
     gesture: null,
     tplFilter: 'all',
     pendingReplace: null,
+    page: 0,
   };
   const PAD = 40;
   const byId = (id) => S.design && S.design.elements.find((e) => e.id === id);
@@ -204,7 +209,17 @@
   const H = () => S.design.height;
 
   /* ================= History & saving ================= */
-  const snapshot = () => JSON.stringify({ name: S.design.name, width: S.design.width, height: S.design.height, background: S.design.background, elements: S.design.elements });
+  const snapshot = () => JSON.stringify({ name: S.design.name, width: S.design.width, height: S.design.height, pages: S.design.pages });
+  // S.design.elements / .background always mean the current page.
+  function attachPageAccessors(d) {
+    for (const key of ['elements', 'background']) {
+      Object.defineProperty(d, key, {
+        configurable: true, enumerable: false,
+        get() { return d.pages[clamp(S.page, 0, d.pages.length - 1)][key]; },
+        set(v) { d.pages[clamp(S.page, 0, d.pages.length - 1)][key] = v; },
+      });
+    }
+  }
   function resetHistory() { S.history = [snapshot()]; S.future = []; updateUndo(); }
   function commit() {
     if (!S.design) return;
@@ -215,13 +230,16 @@
     S.future = [];
     updateUndo();
     scheduleSave();
+    scheduleStrip();
   }
   let commitTimer;
   const commitSoon = () => { clearTimeout(commitTimer); commitTimer = setTimeout(commit, 400); };
   function restore(snap) {
     const o = JSON.parse(snap);
     Object.assign(S.design, o);
+    S.page = clamp(S.page, 0, S.design.pages.length - 1);
     S.sel = S.sel.filter((id) => byId(id));
+    renderPageStrip();
     $('#design-name').value = S.design.name;
     applyZoom();
     renderAll();
@@ -262,7 +280,7 @@
     if (!d) return;
     d.updatedAt = Date.now();
     let thumb = null;
-    try { thumb = await PS.thumbnail(d, 440); } catch (err) { console.warn(err); }
+    try { thumb = await PS.thumbnail(PS.pageDesign(d, 0), 440); } catch (err) { console.warn(err); }
     try {
       await PS.db.put('designs', { ...JSON.parse(JSON.stringify(d)), thumb });
       if (S.design === d) setStatus('All changes saved');
@@ -309,8 +327,8 @@
     const key = t.id + ':' + size + ':' + (t.updatedAt || 0);
     if (!thumbCache.has(key)) {
       thumbCache.set(key, t.thumb ? Promise.resolve(t.thumb) : (async () => {
-        const d = { ...t.design, elements: PS.prepareElements(t.design.elements) };
-        return PS.thumbnail(d, size);
+        const fp = PS.templatePages(t.design)[0];
+        return PS.thumbnail({ width: t.design.width, height: t.design.height, background: fp.background, elements: PS.prepareElements(fp.elements) }, size);
       })());
     }
     return thumbCache.get(key);
@@ -321,6 +339,7 @@
   }
   const allTemplates = () => [...userTemplates, ...PS.TEMPLATES];
 
+  const slideCount = (d) => PS.templatePages(d).length;
   function formatIcon(fw, fh, max = 46) {
     const s = max / Math.max(fw, fh);
     return h('div', { class: 'shape' }, h('i', { style: `width:${Math.round(fw * s)}px;height:${Math.round(fh * s)}px` }));
@@ -329,7 +348,7 @@
   async function showHome() {
     $('#editor').hidden = true;
     $('#home').hidden = false;
-    document.title = 'Post Studio';
+    document.title = 'CHT Canvas';
     const row = $('#format-row');
     row.innerHTML = '';
     for (const f of PS.FORMATS) {
@@ -353,7 +372,7 @@
     for (const d of designs) {
       const card = h('div', { class: 'card', tabindex: 0, role: 'button', onclick: () => go('#design-' + d.id), onkeydown: (ev) => { if (ev.key === 'Enter') go('#design-' + d.id); } },
         h('div', { class: 'thumb' }, d.thumb ? h('img', { src: d.thumb, alt: '' }) : null),
-        h('div', { class: 'meta' }, h('b', {}, d.name), h('small', {}, `${PS.formatLabel(d.width, d.height)} · ${d.width}×${d.height} · ${timeAgo(d.updatedAt)}`)),
+        h('div', { class: 'meta' }, h('b', {}, d.name), h('small', {}, `${PS.formatLabel(d.width, d.height)} · ${d.pages && d.pages.length > 1 ? d.pages.length + ' slides' : d.width + '×' + d.height} · ${timeAgo(d.updatedAt)}`)),
         h('div', { class: 'actions' },
           h('button', { title: 'Duplicate', html: icon('copy', 16), onclick: async (ev) => {
             ev.stopPropagation();
@@ -376,7 +395,7 @@
     const box = $('#tpl-filters');
     box.innerHTML = '';
     const used = new Set(PS.TEMPLATES.map((t) => t.format));
-    const opts = [['all', 'All'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ...PS.FORMATS.filter((f) => used.has(f.id)).map((f) => [f.id, f.name])];
+    const opts = [['all', 'All'], ['cht', 'CHT brand'], ['carousels', 'Carousels'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ...PS.FORMATS.filter((f) => used.has(f.id)).map((f) => [f.id, f.name])];
     for (const [id, label] of opts) {
       box.append(h('button', { class: 'chip' + (S.tplFilter === id ? ' on' : ''), onclick: () => { S.tplFilter = id; renderTemplateFilters(); renderTemplateGrid(); } }, label));
     }
@@ -385,7 +404,7 @@
   function matchesSearch(t, q) {
     if (!q) return true;
     const f = PS.formatById(t.format);
-    const hay = [t.name, t.category, f && f.name, ...(t.design.elements || []).filter((e) => e.type === 'text').map((e) => e.text)].join(' ').toLowerCase();
+    const hay = [t.name, t.category, f && f.name, ...PS.allElements(t.design).filter((e) => e.type === 'text').map((e) => e.text)].join(' ').toLowerCase();
     return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
   }
 
@@ -394,6 +413,8 @@
     const q = $('#tpl-search').value.trim();
     let list = allTemplates();
     if (S.tplFilter === 'mine') list = userTemplates;
+    else if (S.tplFilter === 'cht') list = list.filter((t) => t.brand === 'cht');
+    else if (S.tplFilter === 'carousels') list = list.filter((t) => PS.templatePages(t.design).length > 1);
     else if (S.tplFilter !== 'all') list = list.filter((t) => t.format === S.tplFilter);
     list = list.filter((t) => matchesSearch(t, q));
     grid.innerHTML = '';
@@ -404,7 +425,7 @@
       const isUser = userTemplates.includes(t);
       const card = h('div', { class: 'card', tabindex: 0, role: 'button', onclick: () => createAndOpen(designFromTemplate(t)), onkeydown: (ev) => { if (ev.key === 'Enter') createAndOpen(designFromTemplate(t)); } },
         h('div', { class: 'thumb' }, img),
-        h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${PS.formatLabel(t.design.width, t.design.height)} · ${t.category || 'My template'}`)),
+        h('div', { class: 'meta' }, h('b', {}, t.name), h('small', {}, `${PS.formatLabel(t.design.width, t.design.height)} · ${slideCount(t.design) > 1 ? slideCount(t.design) + ' slides' : t.category || 'My template'}`)),
         isUser ? h('div', { class: 'actions' }, h('button', { title: 'Delete template', html: icon('trash', 16), onclick: async (ev) => {
           ev.stopPropagation();
           if (await confirmModal('Delete template?', `“${t.name}” will be removed from My templates.`, 'Delete', true)) {
@@ -435,6 +456,9 @@
 
   function openEditor(d) {
     delete d.thumb;
+    PS.normalizeDesign(d);
+    S.page = 0;
+    attachPageAccessors(d);
     S.design = d;
     S.sel = [];
     S.editingId = null;
@@ -443,12 +467,13 @@
     $('#home').hidden = true;
     $('#editor').hidden = false;
     $('#design-name').value = d.name;
-    document.title = d.name + ' – Post Studio';
+    document.title = d.name + ' – CHT Canvas';
     setStatus('All changes saved');
     resetHistory();
     page().innerHTML = '';
     renderRail();
     renderPanel();
+    renderPageStrip();
     applyZoom();
     renderAll();
   }
@@ -493,9 +518,18 @@
       return L.lines.map((l, i) => `<div class="tl" style="top:${r1(i * L.lineH)}px;left:${r1(L.xs[i])}px;height:${L.lineH}px;line-height:${L.lineH}px">${esc(l)}</div>`).join('');
     }
     if (e.type === 'shape') {
-      const fill = e.fill && e.fill !== 'transparent' ? e.fill : 'none';
+      let fill = e.fill && e.fill !== 'transparent' ? esc(e.fill) : 'none';
+      let defs = '';
+      if (e.fillGradient) {
+        const g = e.fillGradient, L = PS.gradientLine(e.w, e.h, g), gid = 'g' + PS.uid();
+        defs = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${L.x1}" y1="${L.y1}" x2="${L.x2}" y2="${L.y2}"><stop offset="0" stop-color="${esc(g.from)}"/><stop offset="1" stop-color="${esc(g.to)}"/></linearGradient></defs>`;
+        fill = `url(#${gid})`;
+      }
       const stroke = e.stroke && e.strokeWidth > 0 ? `stroke="${esc(e.stroke)}" stroke-width="${e.strokeWidth}"` : '';
-      return `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}"><path d="${PS.shapePath(e)}" fill="${esc(fill)}" ${stroke}/></svg>`;
+      return `<svg width="${e.w}" height="${e.h}" viewBox="0 0 ${e.w} ${e.h}">${defs}<path d="${PS.shapePath(e)}" fill="${fill}" ${stroke}/></svg>`;
+    }
+    if (e.type === 'icon') {
+      return `<svg width="${e.w}" height="${e.h}" viewBox="0 0 24 24" preserveAspectRatio="none"><path d="${PS.iconPath(e)}" fill="none" stroke="${esc(e.color || '#000')}" stroke-width="${e.strokeWidth || 1.5}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     }
     if (e.type === 'image') {
       const src = PS.resolveSrc(e.src);
@@ -771,7 +805,7 @@
       const dx = p.x - p0.x, dy = p.y - p0.y;
       const ldx = dx * cos + dy * sin, ldy = -dx * sin + dy * cos;
       let nw = o.w + hx * ldx, nh = o.h + hy * ldy;
-      const keep = corner && (e.type === 'text' || e.type === 'image' || mv.shiftKey);
+      const keep = corner && (e.type === 'text' || e.type === 'image' || e.type === 'icon' || mv.shiftKey);
       if (keep) {
         const s = Math.max(0.02, 1 + (hx * ldx * o.w + hy * ldy * o.h) / (o.w * o.w + o.h * o.h));
         nw = o.w * s; nh = o.h * s;
@@ -891,22 +925,43 @@
       body: { text: 'Add a little bit of body text', fontSize: 34, fontWeight: 400, w: 700 },
     };
     const p = presets[kind];
-    const [e] = addElements([PS.makeText(p.text, 0, 0, p.w * s, { fontSize: Math.round(p.fontSize * s), fontWeight: p.fontWeight, align: 'center', fontFamily: 'Inter' })]);
+    const brandStyle = kind === 'body' ? { fontFamily: 'Open Sans', fontWeight: 400 } : { fontFamily: 'Montserrat', fontWeight: 700, uppercase: true, letterSpacing: Math.round(p.fontSize * s * 0.06) };
+    const [e] = addElements([PS.makeText(p.text, 0, 0, p.w * s, { fontSize: Math.round(p.fontSize * s), align: 'center', ...brandStyle })]);
     startEditing(e.id, true);
   }
-  function addCombo(combo) {
-    const s = baseScale();
-    const els = combo.els.map((src) => {
-      const e = PS.clone(src);
-      e.x *= s; e.y *= s; e.w *= s; e.fontSize *= s; e.letterSpacing = (e.letterSpacing || 0) * s;
+  function scaleEls(src, s) {
+    return src.map((o) => {
+      const e = PS.clone(o);
+      e.x *= s; e.y *= s; e.w *= s; e.h = (e.h || 0) * s;
+      if (e.type === 'text') { e.fontSize *= s; e.letterSpacing = (e.letterSpacing || 0) * s; }
+      if (e.type === 'shape') { e.strokeWidth = (e.strokeWidth || 0) * s; e.radius = (e.radius || 0) * s; }
+      if (e.type === 'image') e.radius = (e.radius || 0) * s;
       return e;
     });
-    addElements(els);
+  }
+  function addCombo(combo) { addElements(scaleEls(combo.els, baseScale())); }
+  // Brand element: scaled to the canvas; `full` pieces stretch edge to edge.
+  function addBrandElement(item) {
+    if (item.full) {
+      const els = PS.clone(item.els).map((e) => {
+        const ratio = e.h / 1080;
+        if (item.full === 'all') { e.x = 0; e.y = 0; e.w = W(); e.h = H(); }
+        else { e.x = 0; e.w = W(); e.h = Math.round(H() * ratio); e.y = item.full === 'bottom' ? H() - e.h : 0; }
+        return e;
+      });
+      addElements(els, { center: false });
+      return;
+    }
+    addElements(scaleEls(item.els, baseScale()));
+  }
+  function addIcon(name) {
+    const sz = Math.round(Math.min(W(), H()) * 0.14);
+    addElements([{ ...PS.makeIcon(name), w: sz, h: sz }]);
   }
   function shapeElement(item, size) {
     const w = size, hh = item.line ? Math.max(4, size * 0.03) : size * (item.ratio || 1);
     return PS.makeShape(item.shape, 0, 0, item.line ? size * 1.4 : w, hh, {
-      fill: item.outline ? 'transparent' : item.line ? '#111111' : '#8b5cf6',
+      fill: item.outline ? 'transparent' : item.line ? '#000000' : '#00AEEF',
       stroke: item.outline ? '#111111' : null,
       strokeWidth: item.outline ? Math.max(2, size * 0.03) : 0,
       radius: item.radius ? item.radius * Math.min(w, hh) : 0,
@@ -1064,7 +1119,7 @@
   };
 
   /* Color picker: onPick(color, final) ; final=false while dragging native picker */
-  function colorPicker(value, onPick, { transparent = false, gradients = null } = {}) {
+  function colorPicker(value, onPick, { transparent = false, gradients = null, gradientList = GRADIENTS } = {}) {
     const root = h('div', { class: 'cp' });
     const swatch = (c, extraCls = '') => {
       const b = h('button', { class: 'swatch ' + extraCls + (c === 'transparent' ? ' transparent' : '') + (c && value && c.toLowerCase() === String(value).toLowerCase() ? ' on' : ''), title: c, style: c !== 'transparent' ? `background:${c}` : '' });
@@ -1085,7 +1140,7 @@
     root.append(h('h5', {}, 'Brand colors'), brandGrid);
     root.append(h('h5', {}, 'Default colors'), h('div', { class: 'swatch-grid' }, PALETTE.filter((c) => transparent || c !== 'transparent').map((c) => swatch(c))));
     if (gradients) {
-      root.append(h('h5', {}, 'Gradients'), h('div', { class: 'grad-grid' }, GRADIENTS.map((g) => {
+      root.append(h('h5', {}, 'Gradients'), h('div', { class: 'grad-grid' }, gradientList.map((g) => {
         const b = h('button', { class: 'swatch', style: `background:${PS.cssGradient(g)}`, title: `${g.from} → ${g.to}` });
         b.addEventListener('click', () => { gradients(g); closePopover(); });
         return b;
@@ -1196,9 +1251,21 @@
       bar.querySelector('.italic-btn span').style.cssText = 'font-style:italic;font-family:Georgia,serif;font-weight:700';
     } else if (e.type === 'shape') {
       add(
-        colorButton(e.fill || 'transparent', 'Fill color', (c, final) => setProp((x) => (x.fill = c), final ? 'commit' : 'none'), { transparent: true }),
+        colorButton(e.fill || 'transparent', 'Fill color', (c, final) => setProp((x) => { x.fill = c; delete x.fillGradient; }, final ? 'commit' : 'none'), {
+          transparent: true,
+          css: e.fillGradient ? PS.cssGradient(e.fillGradient) : null,
+          gradients: (g) => { setProp((x) => (x.fillGradient = { ...g })); renderToolbar(); },
+          gradientList: [...OVERLAY_GRADIENTS, ...GRADIENTS],
+        }),
         tb('border', 'Border', (ev, b) => openPopover(b, borderPanel(e)), { label: 'Border' }),
         e.shape === 'rect' ? tb('corners', 'Corner rounding', (ev, b) => openPopover(b, cornerPanel(e)), { label: 'Corners' }) : null,
+        sep(),
+      );
+    } else if (e.type === 'icon') {
+      add(
+        colorButton(e.color || '#000000', 'Icon color', (c, final) => setProp((x) => (x.color = c), final ? 'commit' : 'none')),
+        tb('border', 'Line weight', (ev, b) => openPopover(b, h('div', {}, h('h5', {}, 'Line weight'),
+          slider('Weight', e.strokeWidth || 1.5, 0.5, 4, 0.1, (v, final) => setProp((x) => (x.strokeWidth = v), final ? 'commit' : 'none'), (v) => (+v).toFixed(1)))), { label: 'Weight' }),
         sep(),
       );
     } else if (e.type === 'image') {
@@ -1324,6 +1391,7 @@
   /* ================= Left rail + panels ================= */
   const RAIL = [
     ['templates', 'template', 'Templates'],
+    ['brand', 'star', 'CHT Brand'],
     ['elements', 'shapes', 'Elements'],
     ['text', 'text', 'Text'],
     ['uploads', 'upload', 'Uploads'],
@@ -1352,8 +1420,81 @@
     if (!S.panelOpen) return;
     const scroll = p.scrollTop;
     p.innerHTML = '';
-    ({ templates: panelTemplates, elements: panelElements, text: panelText, uploads: panelUploads, background: panelBackground, layers: panelLayers }[S.panel])(p);
+    ({ templates: panelTemplates, brand: panelBrand, elements: panelElements, text: panelText, uploads: panelUploads, background: panelBackground, layers: panelLayers }[S.panel])(p);
     p.scrollTop = scroll;
+  }
+
+  const brandLogos = {
+    get() { try { return JSON.parse(localStorage.getItem('ps.brandLogos') || '[]').filter((id) => PS.uploads.has(id)); } catch { return []; } },
+    set(a) { try { localStorage.setItem('ps.brandLogos', JSON.stringify(a)); } catch {} },
+  };
+  const brandThumbs = new Map();
+  function brandThumb(item) {
+    if (!brandThumbs.has(item.name)) {
+      const els = PS.prepareElements(item.full ? item.els.map((e) => ({ ...e })) : item.els);
+      const bb = bboxOf(els);
+      const padd = item.full ? 0 : 60;
+      for (const e of els) { e.x += padd - bb.x; e.y += padd - bb.y; }
+      brandThumbs.set(item.name, PS.thumbnail({ width: bb.w + padd * 2, height: bb.h + padd * 2, background: { color: item.bg }, elements: els }, 300));
+    }
+    return brandThumbs.get(item.name);
+  }
+  function applyBrandColor(c) {
+    const sel = selectedEls().filter((e) => !e.locked);
+    if (!sel.length) { setBackground({ color: c, gradient: null }, true); return; }
+    setProp((x) => {
+      if (x.type === 'text' || x.type === 'icon') x.color = c;
+      else if (x.type === 'shape') { if (x.fill === 'transparent' && x.stroke) x.stroke = c; else { x.fill = c; delete x.fillGradient; } }
+    });
+    renderToolbar();
+  }
+  function panelBrand(p) {
+    p.append(h('h3', {}, 'CHT Brand'));
+    // Logos
+    p.append(h('h4', {}, 'Logos'));
+    const logos = brandLogos.get();
+    const lg = h('div', { class: 'upload-grid' });
+    for (const id of logos) {
+      const u = PS.uploads.get(id);
+      lg.append(h('div', { class: 'upload-item logo-item', title: 'Add logo', onclick: () => {
+        const maxW = W() * 0.32, maxH = H() * 0.12, s = Math.min(maxW / u.w, maxH / u.h);
+        addElements([PS.makeImage(0, 0, Math.round(u.w * s), Math.round(u.h * s), { src: 'upload:' + id, placeholderColor: 'transparent' })]);
+      } }, h('img', { src: u.src, alt: 'Logo' }),
+      h('div', { class: 'u-actions' }, h('button', { title: 'Remove from brand logos', onclick: (ev) => { ev.stopPropagation(); brandLogos.set(brandLogos.get().filter((x) => x !== id)); renderPanel(); } }, '✕'))));
+    }
+    p.append(lg.childElementCount ? lg : h('p', { class: 'hint' }, 'Upload your CHT logo files (primary, white and blue versions as transparent PNG or SVG). They stay here for every design.'));
+    p.append(h('button', { class: 'btn block', style: 'margin-top:10px', html: icon('upload', 16) + 'Upload logo', onclick: () => {
+      const fi = h('input', { type: 'file', accept: 'image/*', multiple: true });
+      fi.addEventListener('change', async () => {
+        const recs = [];
+        for (const f of fi.files) { try { recs.push(await PS.saveUpload(f)); } catch { toast('Could not read ' + f.name); } }
+        brandLogos.set([...brandLogos.get(), ...recs.map((r) => r.id)]);
+        renderPanel();
+      });
+      fi.click();
+    } }));
+    // Colors
+    p.append(h('h4', {}, 'Brand colors'));
+    const names = { '#00AEEF': 'CHT Blue', '#000000': 'Black', '#FFFFFF': 'White', '#333333': 'Charcoal', '#B8B0A1': 'Warm Taupe' };
+    p.append(h('div', { class: 'brand-colors' }, PS.CHT_COLORS.map((c) => h('button', { class: 'brand-color', title: 'Apply ' + names[c], onclick: () => applyBrandColor(c) },
+      h('span', { style: `background:${c}` }), h('b', {}, names[c]), h('small', {}, c)))));
+    p.append(h('p', { class: 'hint' }, 'Click a color to apply it to the selection, or to the background when nothing is selected.'));
+    // Text styles
+    p.append(h('h4', {}, 'Text styles'));
+    p.append(h('div', { class: 'text-add' }, PS.BRAND_TEXT.map((t) => h('button', { style: t.style, onclick: () => addElements(scaleEls([t.el], baseScale())) }, t.name === 'Body' ? 'Body text — Open Sans' : t.name.toUpperCase()))));
+    // Elements
+    p.append(h('h4', {}, 'Brand elements'));
+    const grid = h('div', { class: 'tpl-list' });
+    for (const item of PS.BRAND_ELEMENTS) {
+      const img = h('img', { alt: item.name });
+      brandThumb(item).then((u) => (img.src = u));
+      grid.append(h('button', { class: 'tpl-item brand-item', title: item.name, onclick: () => addBrandElement(item) }, img, h('span', { class: 'tag' }, item.name)));
+    }
+    p.append(grid);
+    // Icons
+    p.append(h('h4', {}, 'Technology icons'));
+    p.append(h('div', { class: 'icon-grid' }, PS.BRAND_ICONS.map((n) => h('button', { title: n, onclick: () => addIcon(n),
+      html: `<svg viewBox="0 0 24 24" width="30" height="30"><path d="${PS.ICONS[n]}" fill="none" stroke="#00AEEF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` }))));
   }
 
   function panelTemplates(p) {
@@ -1390,13 +1531,18 @@
   }
 
   async function applyTemplate(t) {
-    if (S.design.elements.length) {
-      const ok = await confirmModal('Replace your design?', `Applying “${t.name}” replaces everything on this page. You can undo afterwards.`, 'Apply template');
+    const multi = slideCount(t.design) > 1;
+    const hasContent = S.design.pages.some((pg) => pg.elements.length);
+    if (multi ? hasContent : S.design.elements.length) {
+      const ok = await confirmModal(multi ? 'Replace all slides?' : 'Replace this slide?', multi
+        ? `“${t.name}” has ${slideCount(t.design)} slides and replaces every slide in this design. You can undo afterwards.`
+        : `Applying “${t.name}” replaces everything on this slide. You can undo afterwards.`, 'Apply template');
       if (!ok) return;
     }
     const d = designFromTemplate(t, W(), H());
-    S.design.background = d.background;
-    S.design.elements = d.elements;
+    if (multi) { S.design.pages = d.pages; S.page = 0; }
+    else { S.design.background = d.pages[0].background; S.design.elements = d.pages[0].elements; }
+    renderPageStrip();
     if (/^Untitled/.test(S.design.name)) { S.design.name = t.name; $('#design-name').value = t.name; }
     S.sel = [];
     renderAll();
@@ -1541,8 +1687,9 @@
       let thumb;
       if (e.type === 'text') thumb = h('div', { class: 'lthumb', style: `font-family:${PS.cssFont(e.fontFamily)};color:${e.color};background:#f3f4f7;font-weight:700` }, 'Aa');
       else if (e.type === 'image') thumb = h('div', { class: 'lthumb' }, PS.resolveSrc(e.src) ? h('img', { src: PS.resolveSrc(e.src) }) : iconEl('image', 18));
+      else if (e.type === 'icon') thumb = h('div', { class: 'lthumb', html: `<svg viewBox="0 0 24 24" width="26" height="26"><path d="${PS.iconPath(e)}" fill="none" stroke="${esc(e.color)}" stroke-width="1.8"/></svg>` });
       else thumb = h('div', { class: 'lthumb', html: `<svg viewBox="-2 -2 ${e.w + 4} ${e.h + 4}" width="28" height="28"><path d="${PS.shapePath(e)}" fill="${e.fill === 'transparent' ? 'none' : esc(e.fill)}" stroke="${esc(e.stroke || 'none')}" stroke-width="${e.strokeWidth || 0}"/></svg>` });
-      const name = e.type === 'text' ? e.text.split('\n')[0].slice(0, 40) : e.type === 'image' ? (e.src ? 'Image' : 'Photo frame') : ({ rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', star: 'Star', burst: 'Burst', diamond: 'Diamond', hexagon: 'Hexagon', arrow: 'Arrow', heart: 'Heart', bubble: 'Speech bubble' }[e.shape] || 'Shape');
+      const name = e.type === 'icon' ? 'Icon · ' + e.icon : e.type === 'text' ? e.text.split('\n')[0].slice(0, 40) : e.type === 'image' ? (e.src ? 'Image' : 'Photo frame') : ({ rect: 'Rectangle', ellipse: 'Ellipse', triangle: 'Triangle', star: 'Star', burst: 'Burst', diamond: 'Diamond', hexagon: 'Hexagon', arrow: 'Arrow', heart: 'Heart', bubble: 'Speech bubble' }[e.shape] || 'Shape');
       const row = h('div', { class: 'layer-row' + (S.sel.includes(e.id) ? ' on' : '') + (e.hidden ? ' dim' : '') },
         thumb, h('div', { class: 'lname' }, name),
         h('button', { class: 'lbtn', title: 'Move up', html: icon('up', 16), onclick: (ev) => { ev.stopPropagation(); S.sel = [e.id]; arrange('forward'); } }),
@@ -1618,11 +1765,17 @@
     const sizeSel = h('select', {});
     const sizes = [0.5, 1, 2, 3];
     for (const s of sizes) sizeSel.append(h('option', { value: s, selected: s === 1 }, `${s}× — ${Math.round(W() * s)} × ${Math.round(H() * s)} px`));
+    const multi = S.design.pages.length > 1;
+    const pagesSel = h('select', {}, h('option', { value: 'all' }, `All ${S.design.pages.length} slides (.zip)`), h('option', { value: 'current' }, `Current slide only (${S.page + 1})`));
     const go = h('button', { class: 'btn primary block', html: icon('download', 18) + 'Download' });
     go.addEventListener('click', async () => {
       go.disabled = true; go.textContent = 'Preparing…';
-      try { await exportImage(fmtSel.value, +sizeSel.value); closePopover(); } catch (err) { console.error(err); toast('Export failed: ' + err.message); }
-      go.disabled = false;
+      try {
+        if (multi && pagesSel.value === 'all') await exportAll(fmtSel.value, +sizeSel.value);
+        else await exportImage(fmtSel.value, +sizeSel.value);
+        closePopover();
+      } catch (err) { console.error(err); toast('Export failed: ' + err.message); }
+      go.disabled = false; go.innerHTML = icon('download', 18) + 'Download';
     });
     const copy = h('button', { class: 'btn block', style: 'margin-top:8px', html: icon('clipboard', 18) + 'Copy image to clipboard' });
     copy.addEventListener('click', async () => {
@@ -1638,6 +1791,7 @@
       h('h5', {}, 'Download'),
       h('label', { class: 'dl-field' }, 'File type', fmtSel),
       h('label', { class: 'dl-field' }, 'Size', sizeSel),
+      multi ? h('label', { class: 'dl-field' }, 'Slides', pagesSel) : null,
       go, copy);
   }
   async function exportImage(type, scale) {
@@ -1645,25 +1799,39 @@
     const c = await PS.renderToCanvas(S.design, scale, { opaque: type === 'jpg' });
     const mime = type === 'jpg' ? 'image/jpeg' : 'image/png';
     const blob = await new Promise((r) => c.toBlob(r, mime, 0.95));
-    if (await downloadBlob(blob, `${safeName(S.design.name)}.${type}`)) toast('Saved ' + c.width + '×' + c.height + ' ' + type.toUpperCase());
+    const suffix = S.design.pages.length > 1 ? '-' + String(S.page + 1).padStart(2, '0') : '';
+    if (await downloadBlob(blob, `${safeName(S.design.name)}${suffix}.${type}`)) toast('Saved ' + c.width + '×' + c.height + ' ' + type.toUpperCase());
+  }
+
+  async function exportAll(type, scale) {
+    stopEditing();
+    const mime = type === 'jpg' ? 'image/jpeg' : 'image/png';
+    const base = safeName(S.design.name);
+    const files = [];
+    for (let i = 0; i < S.design.pages.length; i++) {
+      const c = await PS.renderToCanvas(PS.pageDesign(S.design, i), scale, { opaque: type === 'jpg' });
+      const blob = await new Promise((r) => c.toBlob(r, mime, 0.95));
+      files.push({ name: `${base}-${String(i + 1).padStart(2, '0')}.${type}`, data: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    if (await downloadBlob(PS.makeZip(files), base + '-slides.zip')) toast(`Saved ${files.length} slides as a ZIP`);
   }
 
   function designFileBlob(d) {
     const used = new Set();
     const collect = (src) => { if (src && src.startsWith('upload:')) used.add(src.slice(7)); };
-    collect(d.background && d.background.image);
-    for (const e of d.elements) if (e.type === 'image') collect(e.src);
+    for (const pg of d.pages) collect(pg.background && pg.background.image);
+    for (const e of d.pages.flatMap((pg) => pg.elements)) if (e.type === 'image') collect(e.src);
     const uploads = [...used].map((id) => PS.uploads.get(id)).filter(Boolean);
     const { thumb, ...clean } = d;
-    return new Blob([JSON.stringify({ app: 'post-studio', version: 1, design: clean, uploads }, null, 1)], { type: 'application/json' });
+    return new Blob([JSON.stringify({ app: 'cht-canvas', version: 1, design: clean, uploads }, null, 1)], { type: 'application/json' });
   }
   async function importDesignFile(file) {
     try {
       const data = JSON.parse(await file.text());
-      if (!data || !data.design || !Array.isArray(data.design.elements)) throw new Error('Not a Post Studio design file');
+      if (!data || !data.design || !(Array.isArray(data.design.elements) || Array.isArray(data.design.pages))) throw new Error('Not a CHT Canvas design file');
       for (const u of data.uploads || []) { if (!PS.uploads.has(u.id)) { await PS.db.put('uploads', u); PS.uploads.set(u.id, u); } }
       const d = { ...data.design, id: PS.uid(), createdAt: Date.now(), updatedAt: Date.now() };
-      d.elements = d.elements.map((e) => ({ ...e, id: e.id || PS.uid() }));
+      PS.normalizeDesign(d);
       await createAndOpen(d);
       toast('Imported “' + d.name + '”');
     } catch (err) { toast('Import failed: ' + err.message); }
@@ -1677,8 +1845,8 @@
         if (!r) return;
         stopEditing();
         const t = { id: 'u-' + PS.uid(), name: r.name || S.design.name, category: 'My template', format: (PS.formatOf(W(), H()) || {}).id || 'custom', updatedAt: Date.now(),
-          design: { width: W(), height: H(), background: PS.clone(S.design.background), elements: PS.clone(S.design.elements).map(({ id, ...e }) => e) } };
-        t.thumb = await PS.thumbnail({ ...t.design, elements: S.design.elements }, 360);
+          design: { width: W(), height: H(), pages: PS.clone(S.design.pages).map((pg) => ({ background: pg.background, elements: pg.elements.map(({ id, ...e }) => e) })) } };
+        t.thumb = await PS.thumbnail(PS.pageDesign(S.design, 0), 360);
         await PS.db.put('templates', t);
         await loadUserTemplates();
         toast('Saved to My templates');
@@ -1688,6 +1856,7 @@
         stopEditing();
         await saveNow();
         const copy = { ...PS.clone(S.design), id: PS.uid(), name: S.design.name + ' (copy)', createdAt: Date.now() };
+        PS.normalizeDesign(copy);
         await createAndOpen(copy);
         toast('Opened a copy');
       }),
@@ -1758,6 +1927,64 @@
     modal({ title: 'Keyboard shortcuts', body: table, actions: [{ label: 'Close', value: null, primary: true }] });
   }
 
+  /* ================= Slides (pages) ================= */
+  const stripThumbs = new Map(); // page id -> {sig, url}
+  let stripTimer;
+  function scheduleStrip() { clearTimeout(stripTimer); stripTimer = setTimeout(renderPageStrip, 350); }
+  function gotoPage(i) {
+    if (!S.design) return;
+    stopEditing();
+    S.page = clamp(i, 0, S.design.pages.length - 1);
+    S.sel = [];
+    renderAll();
+    renderPageStrip();
+    if (['background', 'layers'].includes(S.panel)) renderPanel();
+  }
+  function pageOp(op) {
+    stopEditing();
+    const pages = S.design.pages, i = S.page;
+    if (op === 'add') { pages.splice(i + 1, 0, { id: PS.uid(), background: PS.clone(pages[i].background), elements: [] }); S.page = i + 1; }
+    if (op === 'dup') { const c = PS.clone(pages[i]); c.id = PS.uid(); c.elements.forEach((e) => (e.id = PS.uid())); pages.splice(i + 1, 0, c); S.page = i + 1; }
+    if (op === 'del') { if (pages.length < 2) return; pages.splice(i, 1); S.page = Math.min(i, pages.length - 1); }
+    if (op === 'left' && i > 0) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; S.page = i - 1; }
+    if (op === 'right' && i < pages.length - 1) { [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]]; S.page = i + 1; }
+    S.sel = [];
+    renderAll();
+    commit();
+    renderPageStrip();
+  }
+  function renderPageStrip() {
+    const strip = $('#pagestrip');
+    if (!S.design) return;
+    const d = S.design;
+    strip.innerHTML = '';
+    const list = h('div', { class: 'ps-list' });
+    d.pages.forEach((pg, i) => {
+      const img = h('img', { alt: '' });
+      const sig = JSON.stringify(pg) + d.width + 'x' + d.height;
+      const cached = stripThumbs.get(pg.id);
+      if (cached && cached.sig === sig) img.src = cached.url;
+      else {
+        if (cached) img.src = cached.url;
+        PS.thumbnail(PS.pageDesign(d, i), 160).then((url) => { stripThumbs.set(pg.id, { sig, url }); img.src = url; });
+      }
+      const b = h('button', { class: 'ps-page' + (i === S.page ? ' on' : ''), title: 'Slide ' + (i + 1), style: `aspect-ratio:${d.width}/${d.height}` }, img, h('span', {}, i + 1));
+      b.addEventListener('click', () => gotoPage(i));
+      list.append(b);
+    });
+    list.append(h('button', { class: 'ps-add', title: 'Add slide', html: icon('plus', 20), onclick: () => pageOp('add') }));
+    const n = d.pages.length;
+    const tools = h('div', { class: 'ps-tools' },
+      h('span', { class: 'ps-count' }, `Slide ${S.page + 1} of ${n}`),
+      h('button', { class: 'tbtn', title: 'Move slide left', html: icon('back', 16), disabled: S.page === 0, onclick: () => pageOp('left') }),
+      h('button', { class: 'tbtn', title: 'Move slide right', html: '<span style="display:inline-block;transform:scaleX(-1)">' + icon('back', 16) + '</span>', disabled: S.page === n - 1, onclick: () => pageOp('right') }),
+      h('button', { class: 'tbtn', title: 'Duplicate slide', html: icon('copy', 16), onclick: () => pageOp('dup') }),
+      h('button', { class: 'tbtn', title: 'Delete slide', html: icon('trash', 16), disabled: n < 2, onclick: () => pageOp('del') }));
+    strip.append(list, tools);
+    const on = list.querySelector('.ps-page.on');
+    if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   /* ================= Keyboard ================= */
   function onKey(ev) {
     if (!S.design || $('#editor').hidden) return;
@@ -1784,6 +2011,8 @@
     if (k === 'escape') { closePopover(); S.sel = []; renderSelectionUI(); return; }
     if (k === 'enter' && sel.length === 1 && sel[0].type === 'text') { ev.preventDefault(); startEditing(sel[0].id, false); return; }
     if (k === 't') { ev.preventDefault(); addText('subheading'); return; }
+    if (k === 'pagedown') { ev.preventDefault(); gotoPage(S.page + 1); return; }
+    if (k === 'pageup') { ev.preventDefault(); gotoPage(S.page - 1); return; }
     const step = ev.shiftKey ? 10 : 1;
     const arrows = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] };
     if (arrows[k] && sel.length) { ev.preventDefault(); nudge(...arrows[k]); }
@@ -1811,7 +2040,7 @@
     $('#btn-shortcuts').addEventListener('click', shortcutsModal);
 
     const name = $('#design-name');
-    name.addEventListener('change', () => { S.design.name = name.value.trim() || 'Untitled design'; name.value = S.design.name; document.title = S.design.name + ' – Post Studio'; commit(); });
+    name.addEventListener('change', () => { S.design.name = name.value.trim() || 'Untitled design'; name.value = S.design.name; document.title = S.design.name + ' – CHT Canvas'; commit(); });
     name.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === 'Escape') name.blur(); });
 
     $('#zoom-range').addEventListener('input', (ev) => applyZoom(+ev.target.value / 100));
