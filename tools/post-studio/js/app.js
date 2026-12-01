@@ -106,7 +106,22 @@
   const confirmModal = (title, body, okLabel = 'OK', danger = false) =>
     modal({ title, body, actions: [{ label: 'Cancel', value: null }, { label: okLabel, value: true, primary: !danger, danger }] });
 
-  function downloadBlob(blob, name) {
+  // Inside a claude.ai artifact, files are saved through the `downloads` capability;
+  // opened as a plain local page, a normal download link is used.
+  let dlCap;
+  const downloadsCap = () => (dlCap ??= window.claude && window.claude.use ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null));
+  if (window.claude && window.claude.use) downloadsCap();
+  async function downloadBlob(blob, name) {
+    const cap = await downloadsCap();
+    if (cap) {
+      try { await cap.save({ filename: name, data: blob }); return true; } catch (err) {
+        if (err && err.code === 'declined') return false;
+        if (err && err.code === 'host_unavailable') { toast('This app can’t save files — open the page in a browser to download.'); return false; }
+        if (err && err.code === 'rate_limited') { toast('A save prompt is already open.'); return false; }
+        toast('Download unavailable here (' + ((err && err.code) || 'error') + ').');
+        return false;
+      }
+    }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -114,6 +129,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    return true;
   }
   const safeName = (s) => (s || 'design').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').toLowerCase() || 'design';
   const timeAgo = (t) => {
@@ -260,7 +276,7 @@
   /* ================= Routing ================= */
   async function route() {
     closePopover();
-    const m = location.hash.match(/^#\/design\/([\w-]+)/);
+    const m = location.hash.match(/^#design-([a-z0-9]+)$/i);
     if (m) {
       if (S.design && S.design.id === m[1]) return;
       if (S.design) { stopEditing(); if (saveTimer) await saveNow(); }
@@ -275,7 +291,7 @@
 
   async function createAndOpen(d) {
     await PS.db.put('designs', d);
-    go('#/design/' + d.id);
+    go('#design-' + d.id);
   }
   function blankDesign(dw, dh) {
     const name = PS.formatOf(dw, dh) ? 'Untitled – ' + PS.formatLabel(dw, dh) : `Untitled – ${dw}×${dh}`;
@@ -335,7 +351,7 @@
       return;
     }
     for (const d of designs) {
-      const card = h('div', { class: 'card', tabindex: 0, role: 'button', onclick: () => go('#/design/' + d.id), onkeydown: (ev) => { if (ev.key === 'Enter') go('#/design/' + d.id); } },
+      const card = h('div', { class: 'card', tabindex: 0, role: 'button', onclick: () => go('#design-' + d.id), onkeydown: (ev) => { if (ev.key === 'Enter') go('#design-' + d.id); } },
         h('div', { class: 'thumb' }, d.thumb ? h('img', { src: d.thumb, alt: '' }) : null),
         h('div', { class: 'meta' }, h('b', {}, d.name), h('small', {}, `${PS.formatLabel(d.width, d.height)} · ${d.width}×${d.height} · ${timeAgo(d.updatedAt)}`)),
         h('div', { class: 'actions' },
@@ -1629,8 +1645,7 @@
     const c = await PS.renderToCanvas(S.design, scale, { opaque: type === 'jpg' });
     const mime = type === 'jpg' ? 'image/jpeg' : 'image/png';
     const blob = await new Promise((r) => c.toBlob(r, mime, 0.95));
-    downloadBlob(blob, `${safeName(S.design.name)}.${type}`);
-    toast('Downloaded ' + c.width + '×' + c.height + ' ' + type.toUpperCase());
+    if (await downloadBlob(blob, `${safeName(S.design.name)}.${type}`)) toast('Saved ' + c.width + '×' + c.height + ' ' + type.toUpperCase());
   }
 
   function designFileBlob(d) {
