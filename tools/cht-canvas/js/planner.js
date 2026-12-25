@@ -451,6 +451,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       head.innerHTML = ''; area.innerHTML = '';
       head.append(h('div', { class: 'tabs big' }, VIEWS.map(([id, n]) => h('button', { class: id === mode ? 'on' : '', onclick: () => { mode = id; draw(); } }, id === 'review' && waiting().length ? `${n} (${waiting().length})` : n))), h('div', { class: 'grow' }),
         h('button', { class: 'btn', onclick: (ev) => A.openPopover(ev.currentTarget, exportMenu()) }, 'Export'), h('button', { class: 'btn', onclick: () => editPost({}, again) }, 'Add post'), h('button', { class: 'btn primary', html: icon('sparkle', 16) + 'Plan ahead', onclick: () => planDialog(again) }));
+      const on = head.querySelector('.tabs .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 40;
       VIEWS.find(([id]) => id === mode)[2]();
     }
     const exportMenu = () => {

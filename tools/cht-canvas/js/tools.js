@@ -172,8 +172,10 @@
   A.NAV.push(['tools', 'Tools', 'layers']);
   A.VIEWS.tools = (root) => {
     const side = h('div', { class: 'tool-side' }), area = h('div', { class: 'tool-area' });
-    const draw = () => { side.innerHTML = ''; area.innerHTML = ''; for (const [id, n, ic] of TOOLS) side.append(h('button', { class: id === cur ? 'on' : '', html: icon(A.ICONS[ic] ? ic : 'star', 18) + `<span>${n}</span>`, onclick: () => { cur = id; draw(); } })); const T = TOOLS.find(([id]) => id === cur); area.append(h('h2', {}, T[1])); T[3](area); };
-    draw(); root.append(h('div', { class: 'tools' }, side, area));
+    // On a phone the list becomes one menu, so every tool is a tap away.
+    const pick = h('select', { class: 'w-input' }, TOOLS.map(([id, n]) => h('option', { value: id }, n))); pick.addEventListener('change', () => { cur = pick.value; draw(); });
+    const draw = () => { side.innerHTML = ''; area.innerHTML = ''; for (const [id, n, ic] of TOOLS) side.append(h('button', { class: id === cur ? 'on' : '', html: icon(A.ICONS[ic] ? ic : 'star', 18) + `<span>${n}</span>`, onclick: () => { cur = id; draw(); } })); const T = TOOLS.find(([id]) => id === cur); area.append(h('h2', {}, T[1])); T[3](area); pick.value = cur; };
+    draw(); root.append(h('label', { class: 'tool-pick' }, 'Tool', pick), h('div', { class: 'tools' }, side, area));
   };
   PS.tools = { open: (id) => { cur = id; A.go('#tools'); }, parseCsv, fillRow, qrCanvas, TOOLS };
 })();

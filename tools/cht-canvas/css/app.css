@@ -556,3 +556,10 @@ textarea { font: inherit; color: inherit; }
 
 .cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .cover-grid button { border: 1px solid var(--line); background: #fff; padding: 0 0 6px; text-align: left; } .cover-grid button:hover { border-color: var(--brand); } .cover-grid img { width: 100%; display: block; min-height: 90px; background: #eee; } .cover-grid small { padding: 6px 8px 0; display: block; color: var(--muted); }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, .card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.tool-pick { display: none; font-size: 12px; font-weight: 600; } .tool-pick select { display: block; width: 100%; margin-top: 5px; font-size: 16px; padding: 11px; }
+@media (max-width: 760px) {
+  .tool-pick { display: block; margin-top: 18px; } .tools { margin-top: 14px; } .tools .tool-side { display: none; }
+  .li { flex-wrap: wrap; } .li .li-t { flex: 1 1 60%; min-width: 0; } .li > .btn { margin-left: auto; }
+  .idea-a button { min-height: 38px; } #btn-shortcuts { display: none; }
+}

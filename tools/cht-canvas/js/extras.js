@@ -32,7 +32,7 @@
       ctx.globalAlpha = 1; ctx.fillStyle = '#0B0B0C'; ctx.fillRect(0, 0, W, H);
       if (before) cover(before, st.zoom, st.dx, st.dy);
       if (after && k > 0) { ctx.save(); ctx.beginPath(); st.dir === 'x' ? ctx.rect(0, 0, W * k, H) : ctx.rect(0, 0, W, H * k); ctx.clip(); cover(after); ctx.restore(); if (k < 1) { ctx.fillStyle = '#fff'; st.dir === 'x' ? ctx.fillRect(W * k - 3, 0, 6, H) : ctx.fillRect(0, H * k - 3, W, 6); } }
-      tag('BEFORE', 'l', 1 - k * 3); tag('AFTER', 'l', (k - 0.6) * 3);
+      if (before) tag('BEFORE', 'l', 1 - k * 3); if (after) tag('AFTER', 'l', (k - 0.6) * 3);
       if (Y && Y.title) { ctx.globalAlpha = Math.max(0, Math.min(1, (t - 1.6 - st.secs * 0.8) / 0.5)); if (ctx.globalAlpha) ctx.drawImage(Y.title, 0, 0); }
       if (Y && Y.end && t > T3) { ctx.globalAlpha = Math.min(1, (t - T3) / 0.4); ctx.drawImage(Y.end, 0, 0); }
       ctx.globalAlpha = 1;
