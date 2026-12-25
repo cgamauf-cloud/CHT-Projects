@@ -61,6 +61,14 @@
     plus: '<path d="M12 5v14M5 12h14"/>',
     clipboard: '<rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>',
     file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    link: '<path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-6-6l-1 1"/><path d="M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 6 6l1-1"/>',
+    sparkle: '<path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9z"/><path d="M19 16v4M17 18h4"/>',
+    check: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    play: '<path d="M7 4l13 8-13 8z"/>',
+    phone: '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
     caret: '<path d="m7 10 5 5 5-5"/>',
     crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>',
@@ -84,17 +92,17 @@
     toastTimer = setTimeout(() => (t.hidden = true), ms);
   }
 
-  function modal({ title, body, fields, actions }) {
+  function modal({ title, body, fields, actions, wide }) {
     return new Promise((resolve) => {
       const back = h('div', { class: 'modal-back' });
       const inputs = {};
       const close = (v) => { back.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
       const onKey = (ev) => {
         if (ev.key === 'Escape') { ev.stopPropagation(); close(null); }
-        if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); const p = actions.find((a) => a.primary); if (p) close(collect(p.value)); }
+        if (ev.key === 'Enter' && ev.target.tagName === 'INPUT') { ev.preventDefault(); const p = actions.find((a) => a.enter) || actions.find((a) => a.primary); if (p) close(collect(p.value)); }
       };
       const collect = (v) => (fields ? { action: v, ...Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])) } : v);
-      const m = h('div', { class: 'modal', role: 'dialog' },
+      const m = h('div', { class: 'modal' + (wide ? ' wide' : ''), role: 'dialog', 'aria-label': title },
         h('h3', {}, title),
         body ? (typeof body === 'string' ? h('p', {}, body) : body) : null,
         fields ? h('div', { class: 'm-fields' }, fields.map((f) => {
@@ -200,14 +208,14 @@
     zoom: 1,
     fit: true,
     panel: 'templates',
-    panelOpen: true,
+    panelOpen: innerWidth > 640,
     history: [],
     future: [],
     clipboard: null,
     editingId: null,
     hoverId: null,
     gesture: null,
-    tplFilter: 'all',
+    tplFilter: 'looks',
     pendingReplace: null,
     page: 0,
     cropId: null,
@@ -297,6 +305,7 @@
     try {
       await PS.db.put('designs', { ...JSON.parse(JSON.stringify(d)), thumb });
       if (S.design === d) setStatus('All changes saved');
+      for (const fn of HOOKS.saved) fn(d, thumb);
     } catch (err) {
       console.error(err);
       setStatus('Save failed');
@@ -305,6 +314,13 @@
   }
 
   /* ================= Routing ================= */
+  const VIEWS = {}; // full-page views added by other modules: hash -> (root) => void
+  const NAV = [['', 'Studio', 'template']];
+  function renderNav(active) {
+    const nav = $('#home-nav');
+    nav.innerHTML = '';
+    for (const [id, label, ic] of NAV) nav.append(h('button', { class: active === id ? 'on' : '', 'aria-current': active === id ? 'page' : null, html: icon(ic, 17) + `<span>${label}</span>`, onclick: () => go(id ? '#' + id : '') }));
+  }
   async function route() {
     closePopover();
     const m = location.hash.match(/^#design-([a-z0-9]+)$/i);
@@ -315,8 +331,9 @@
       if (d) { openEditor(d); return; }
       history.replaceState(null, '', location.pathname + location.search);
     }
+    const view = VIEWS[location.hash.slice(1)];
     if (S.design) { stopEditing(); if (saveTimer) await saveNow(); S.design = null; }
-    showHome();
+    await showHome(view ? location.hash.slice(1) : '');
   }
   const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 
@@ -329,19 +346,29 @@
     return PS.newDesign({ width: dw, height: dh, name });
   }
   function designFromTemplate(t, dw, dh) {
+    if (t.recipe && dw && dh) return PS.story.toDesign(PS.recipeById(t.recipe).slides, { look: PS.recipeById(t.recipe).look, w: dw, h: dh, name: t.name });
     const d = PS.newDesign({ ...PS.clone(t.design), name: t.name });
     if (dw && dh && (dw !== d.width || dh !== d.height)) PS.resizeDesign(d, dw, dh);
     return d;
   }
 
   /* ================= Home ================= */
+  const HOOKS = { home: [], saved: [], open: [], more: [], card: [], download: [] };
   const thumbCache = new Map();
+  // Template cards borrow your own photos for their empty frames, so they look like finished posts.
+  function samplePhotos() {
+    const ups = [...PS.uploads.values()].filter((u) => u.w * u.h > 400000 && !/^QR/.test(u.name)).slice(0, 10).map((u) => 'upload:' + u.id);
+    return ups.length ? ups : Object.keys(PS.BRAND_ASSETS).filter((k) => /^weber-/.test(k)).map((k) => 'brand:' + k);
+  }
   async function templateThumb(t, size = 360) {
-    const key = t.id + ':' + size + ':' + (t.updatedAt || 0);
+    const pool = samplePhotos();
+    const key = t.id + ':' + size + ':' + (pool[0] || '') + ':' + (t.updatedAt || 0);
     if (!thumbCache.has(key)) {
       thumbCache.set(key, t.thumb ? Promise.resolve(t.thumb) : (async () => {
         const fp = PS.templatePages(t.design)[0];
-        return PS.thumbnail({ width: t.design.width, height: t.design.height, background: fp.background, elements: PS.prepareElements(fp.elements) }, size);
+        let n = [...t.id].reduce((a, c) => a + c.charCodeAt(0), 0);
+        const els = PS.prepareElements(fp.elements).map((e) => (pool.length && e.type === 'image' && !e.src && !e.panoCount && !userTemplates.includes(t) ? { ...e, src: pool[n++ % pool.length] } : e));
+        return PS.thumbnail({ width: t.design.width, height: t.design.height, background: fp.background, elements: els }, size);
       })());
     }
     return thumbCache.get(key);
@@ -358,10 +385,15 @@
     return h('div', { class: 'shape' }, h('i', { style: `width:${Math.round(fw * s)}px;height:${Math.round(fh * s)}px` }));
   }
 
-  async function showHome() {
+  async function showHome(view = '') {
     $('#editor').hidden = true;
     $('#home').hidden = false;
     document.title = 'CHT Canvas';
+    renderNav(view);
+    $('#home-main').hidden = !!view;
+    $('#view-main').hidden = !view;
+    if (view) { const root = $('#view-main'); root.innerHTML = ''; await loadUserTemplates(); VIEWS[view](root); window.scrollTo(0, 0); return; }
+    for (const fn of HOOKS.home) fn();
     const row = $('#format-row');
     row.innerHTML = '';
     for (const [grp, label] of [[undefined, 'Social'], ['web', 'Web, email + presentations'], ['print', 'Print']]) {
@@ -382,8 +414,12 @@
 
   async function renderMyDesigns() {
     const grid = $('#my-designs');
-    const designs = ((await PS.db.all('designs')) || []).sort((a, b) => b.updatedAt - a.updatedAt);
+    const all = ((await PS.db.all('designs')) || []).sort((a, b) => b.updatedAt - a.updatedAt);
+    const q = $('#design-search').value.trim().toLowerCase();
+    const designs = all.filter((d) => !q || (d.name + ' ' + (d.folder || '')).toLowerCase().includes(q));
+    $('#designs-section').classList.toggle('none', !all.length);
     grid.innerHTML = '';
+    if (all.length && !designs.length) { grid.append(h('div', { class: 'empty', style: 'grid-column:1/-1' }, 'No designs match.')); return; }
     if (!designs.length) {
       grid.append(h('div', { class: 'empty', style: 'grid-column:1/-1' }, 'No designs yet. Pick a size above or start from a template.'));
       return;
@@ -402,10 +438,11 @@
           h('button', { title: 'Delete', html: icon('trash', 16), onclick: async (ev) => {
             ev.stopPropagation();
             if (await confirmModal('Delete design?', `“${d.name}” will be permanently deleted.`, 'Delete', true)) {
-              await PS.db.del('designs', d.id);
+              await PS.db.del('designs', d.id); if (PS.store) PS.store.designDeleted(d.id);
               renderMyDesigns();
             }
           } })));
+      for (const fn of HOOKS.card) fn(card, d);
       grid.append(card);
     }
   }
@@ -413,8 +450,7 @@
   function renderTemplateFilters() {
     const box = $('#tpl-filters');
     box.innerHTML = '';
-    const used = new Set(PS.TEMPLATES.map((t) => t.format));
-    const opts = [['all', 'All'], ['cht', 'CHT brand'], ['product', 'Product spotlights'], ['project', 'Project spotlights'], ['carousels', 'All carousels'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ...PS.FORMATS.filter((f) => used.has(f.id)).map((f) => [f.id, f.name])];
+    const opts = [['looks', 'CHT looks'], ['cinema', 'Cinema'], ['gallery', 'Gallery'], ['studio', 'Studio Plan'], ['project', 'Projects'], ['product', 'Products'], ['education', 'Education'], ['classic', 'Classic CHT'], ...(userTemplates.length ? [['mine', 'My templates']] : []), ['basic', 'Basic layouts'], ['all', 'Everything']];
     for (const [id, label] of opts) {
       box.append(h('button', { class: 'chip' + (S.tplFilter === id ? ' on' : ''), onclick: () => { S.tplFilter = id; renderTemplateFilters(); renderTemplateGrid(); } }, label));
     }
@@ -423,7 +459,7 @@
   function matchesSearch(t, q) {
     if (!q) return true;
     const f = PS.formatById(t.format);
-    const hay = [t.name, t.category, f && f.name, ...PS.allElements(t.design).filter((e) => e.type === 'text').map((e) => e.text)].join(' ').toLowerCase();
+    const hay = [t.name, t.category, t.about, t.series, f && f.name, ...PS.allElements(t.design).filter((e) => e.type === 'text').map((e) => e.text)].join(' ').toLowerCase();
     return q.toLowerCase().split(/\s+/).every((w) => hay.includes(w));
   }
 
@@ -432,10 +468,11 @@
     const q = $('#tpl-search').value.trim();
     let list = allTemplates();
     if (S.tplFilter === 'mine') list = userTemplates;
-    else if (S.tplFilter === 'cht') list = list.filter((t) => t.brand === 'cht');
-    else if (S.tplFilter === 'product' || S.tplFilter === 'project') list = list.filter((t) => t.series === S.tplFilter);
-    else if (S.tplFilter === 'carousels') list = list.filter((t) => PS.templatePages(t.design).length > 1);
-    else if (S.tplFilter !== 'all') list = list.filter((t) => t.format === S.tplFilter);
+    else if (S.tplFilter === 'looks') list = list.filter((t) => t.gen === 2 || userTemplates.includes(t));
+    else if (PS.LOOKS[S.tplFilter]) list = list.filter((t) => t.recipe && PS.recipeById(t.recipe).look === S.tplFilter);
+    else if (S.tplFilter === 'classic') list = list.filter((t) => t.brand === 'cht' && t.gen !== 2);
+    else if (S.tplFilter === 'basic') list = list.filter((t) => t.brand !== 'cht' && !userTemplates.includes(t));
+    else if (['product', 'project', 'education'].includes(S.tplFilter)) list = list.filter((t) => t.series === S.tplFilter);
     list = list.filter((t) => matchesSearch(t, q));
     grid.innerHTML = '';
     if (!list.length) { grid.append(h('div', { class: 'empty', style: 'grid-column:1/-1' }, 'No templates match.')); return; }
@@ -497,6 +534,7 @@
     renderPageStrip();
     applyZoom();
     renderAll();
+    for (const fn of HOOKS.open) fn(d);
   }
 
   function fitZoom() {
@@ -716,7 +754,11 @@
       } else if (ratio <= 1.01 && ratio >= 0.74) {
         const cw = Math.min(Wd, Hd * 0.75);
         line('igcrop', `left:${((Wd - cw) / 2) * z}px;top:0;width:${cw * z}px;height:${Hd * z}px`);
-        ov.append(h('div', { class: 'vlabel', style: `left:${((Wd - cw) / 2) * z + 8}px;top:8px` }, 'Instagram profile grid (3:4) crop'));
+        if (Hd > Wd) {
+          const bw = Wd * (1012 / 1080), bh = Wd;
+          line('igcrop box', `left:${((Wd - bw) / 2) * z}px;top:${((Hd - bh) / 2) * z}px;width:${bw * z}px;height:${bh * z}px`);
+        }
+        ov.append(h('div', { class: 'vlabel', style: `left:${((Wd - cw) / 2) * z + 8}px;top:8px` }, Hd > Wd ? 'Keep cover words inside the inner box' : 'Instagram profile grid (3:4) crop'));
       }
     }
   }
@@ -1658,14 +1700,17 @@
   /* ================= Left rail + panels ================= */
   const RAIL = [
     ['templates', 'template', 'Templates'],
+    ['look', 'effects', 'Look'],
+    ['write', 'write', 'Post'],
+    ['check', 'check', 'Check'],
     ['brand', 'star', 'CHT Brand'],
-    ['write', 'write', 'Write'],
     ['elements', 'shapes', 'Elements'],
     ['text', 'text', 'Text'],
     ['uploads', 'upload', 'Uploads'],
     ['background', 'palette', 'Background'],
     ['layers', 'layers', 'Layers'],
   ];
+  const PANELS = {}; // panels added by other modules: id -> (p) => void
   function renderRail() {
     const rail = $('#rail');
     rail.innerHTML = '';
@@ -1688,7 +1733,7 @@
     if (!S.panelOpen) return;
     const scroll = p.scrollTop;
     p.innerHTML = '';
-    ({ templates: panelTemplates, brand: panelBrand, write: panelWrite, elements: panelElements, text: panelText, uploads: panelUploads, background: panelBackground, layers: panelLayers }[S.panel])(p);
+    ({ templates: panelTemplates, brand: panelBrand, elements: panelElements, text: panelText, uploads: panelUploads, background: panelBackground, layers: panelLayers, ...PANELS }[S.panel] || panelTemplates)(p);
     p.scrollTop = scroll;
   }
 
@@ -1774,87 +1819,6 @@
       html: `<svg viewBox="0 0 24 24" width="30" height="30"><path d="${PS.ICONS[n]}" fill="none" stroke="#00AEEF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` }))));
   }
 
-  /* ---- Writing assistant (uses Claude when CHT Canvas is opened inside Claude) ---- */
-  let samplerP;
-  const getSampler = () => (samplerP ??= window.claude && window.claude.use ? window.claude.use('sample').catch(() => null) : Promise.resolve(null));
-  const CHT_VOICE = `You write marketing copy for Chicagoland Home + Theatre (CHT), a boutique luxury AV and smart-home integration firm serving Chicagoland and Northwest Indiana (showroom: 3100 N Tripp Ave, Chicago). Tagline: "Where Design Meets Desire".
-Voice: confident, knowledgeable, inspiring. Editorial: Architectural Digest meets Wired. Lead with the experience and the transformation, not the features. Short sentences, one idea each. Speak to the reader as "you". Highlight ease, beauty and innovation, in that order. No jargon up front. No emoji. Always write the name as "Chicagoland Home + Theatre".
-Never invent facts, client names, locations, prices, product models or specs beyond what you are given.`;
-  const PLATFORM_RULES = {
-    Instagram: 'Instagram caption: 70–140 words. A strong first line that works on its own. Short paragraphs. End with a soft call to action (link in bio, or book a consultation). Then a final line of 8–12 hashtags mixing local (#Chicago #ChicagoHomes and suburbs if relevant) and category tags (#HomeTheater #SmartHome #LuxuryHomes and similar).',
-    Facebook: 'Facebook post: 60–120 words, warm and conversational, one clear call to action, at most 3 hashtags.',
-    LinkedIn: 'LinkedIn post: 100–180 words, professional. Emphasize craftsmanship, reliability and partnership with builders, designers and architects where relevant. 3–5 hashtags at the end.',
-  };
-  const designText = () => S.design.pages.map((pg, i) => {
-    const t = pg.elements.filter((e) => e.type === 'text' && !e.hidden).sort((a, b) => a.y - b.y || a.x - b.x).map((e) => e.text.replace(/\s+/g, ' ').trim()).filter(Boolean);
-    return t.length ? `Slide ${i + 1}: ${t.join(' | ')}` : '';
-  }).filter(Boolean).join('\n');
-
-  function panelWrite(p) {
-    p.append(h('h3', {}, 'Write'));
-    const body = h('div', {}, h('p', { class: 'hint' }, 'Checking for the writing assistant…'));
-    p.append(body);
-    getSampler().then((sample) => {
-      body.innerHTML = '';
-      if (!sample) {
-        body.append(h('p', { class: 'hint' }, 'The writing assistant works when CHT Canvas is opened inside Claude (the artifact link). In a local copy, write captions in Claude chat instead.'));
-        return;
-      }
-      // Caption writer
-      const platform = h('select', { id: 'w-platform', class: 'w-input' }, Object.keys(PLATFORM_RULES).map((k) => h('option', { value: k }, k)));
-      const notes = h('textarea', { id: 'w-notes', class: 'w-input', rows: 3, placeholder: 'Optional: anything to mention (project location, products, client quote, offer)…' });
-      notes.addEventListener('keydown', (ev) => ev.stopPropagation());
-      const out = h('textarea', { id: 'w-out', class: 'w-input w-out', rows: 12, placeholder: 'Your caption will appear here. You can edit it before copying.' });
-      out.addEventListener('keydown', (ev) => ev.stopPropagation());
-      const status = h('p', { class: 'hint', style: 'min-height:1.2em' });
-      const go = h('button', { class: 'btn primary block', html: icon('write', 16) + 'Write caption' });
-      let ctrl = null;
-      go.addEventListener('click', async () => {
-        if (ctrl) ctrl.abort();
-        ctrl = new AbortController();
-        const text = designText();
-        go.disabled = true; status.textContent = 'Writing…'; out.value = '';
-        try {
-          const prompt = `${CHT_VOICE}\n\n${PLATFORM_RULES[platform.value]}\n\nThe post's graphic contains this text:\n${text || '(no text on the slides)'}\n\nNotes from the CHT team:\n${notes.value.trim() || '(none)'}\n\nWrite the caption now. Return only the caption.`;
-          const r = await sample(prompt, { signal: ctrl.signal, onText: ({ text: t }) => { out.value = t; } });
-          out.value = r.text.trim();
-          status.textContent = r.truncated ? 'The answer was cut short — try again.' : 'Edit as needed, then copy.';
-        } catch (err) {
-          status.textContent = err && err.code === 'not_granted' ? 'The writing assistant was not allowed for this page.' : err && err.code === 'rate_limited' ? 'Too many requests — wait a moment and try again.' : 'Could not write a caption right now.';
-        }
-        go.disabled = false;
-      });
-      const copy = h('button', { class: 'btn block', html: icon('clipboard', 16) + 'Copy caption', onclick: async () => {
-        try { await navigator.clipboard.writeText(out.value); toast('Caption copied'); } catch { out.focus(); out.select(); toast('Press Ctrl+C to copy'); }
-      } });
-      body.append(h('h4', {}, 'Post caption'), h('label', { class: 'w-label', for: 'w-platform' }, 'Platform'), platform,
-        h('label', { class: 'w-label', for: 'w-notes' }, 'Notes'), notes, go, status, out, copy);
-
-      // Headline ideas
-      const ideas = h('div', { class: 'ideas' });
-      const hb = h('button', { class: 'btn block', html: icon('effects', 16) + 'Suggest headlines for selected text' });
-      hb.addEventListener('click', async () => {
-        const t = selectedEls().find((e) => e.type === 'text');
-        if (!t) { toast('Select a text box on the page first'); return; }
-        const targetId = t.id;
-        hb.disabled = true; ideas.innerHTML = '<p class="hint">Thinking…</p>';
-        try {
-          const words = t.text.split(/\s+/).length;
-          const r = await sample(`${CHT_VOICE}\n\nRewrite this social graphic text in 5 different ways. Keep each about ${words} words (never more than ${words + 3}). Context, the rest of the post:\n${designText()}\n\nText to rewrite: "${t.text}"\n\nReturn exactly 5 options, one per line, no numbering, no quotes.`, { modelTier: 'quick' });
-          const opts = r.text.split('\n').map((x) => x.replace(/^[-*\d.)\s]+/, '').replace(/^"|"$/g, '').trim()).filter(Boolean).slice(0, 5);
-          ideas.innerHTML = '';
-          for (const o of opts) ideas.append(h('button', { class: 'idea', title: 'Use this text', onclick: () => {
-            const el = byId(targetId);
-            if (!el) return;
-            el.text = o; PS.fitText(el); renderAll(); commit();
-          } }, o));
-        } catch { ideas.innerHTML = '<p class="hint">Could not get suggestions right now.</p>'; }
-        hb.disabled = false;
-      });
-      body.append(h('h4', {}, 'Headline ideas'), hb, ideas);
-    });
-  }
-
   function panelTemplates(p) {
     const search = h('input', { class: 'search', type: 'search', placeholder: 'Search templates', style: 'width:100%;max-width:none;margin:0 0 12px' });
     const listBox = h('div', {});
@@ -1899,7 +1863,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
     }
     const d = designFromTemplate(t, W(), H());
     if (multi) { S.design.pages = d.pages; S.page = 0; }
-    else { S.design.background = d.pages[0].background; S.design.elements = d.pages[0].elements; }
+    else { S.design.background = d.pages[0].background; S.design.elements = d.pages[0].elements; if (d.pages[0].slide) S.design.pages[S.page].slide = d.pages[0].slide; else delete S.design.pages[S.page].slide; }
     renderPageStrip();
     if (/^Untitled/.test(S.design.name)) { S.design.name = t.name; $('#design-name').value = t.name; }
     S.sel = [];
@@ -1983,6 +1947,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
             ev.stopPropagation();
             if (await confirmModal('Delete upload?', 'Designs that use this image will show an empty frame instead.', 'Delete', true)) {
               await PS.db.del('uploads', u.id);
+              if (PS.store && PS.store.get('photos', u.id)) PS.store.del('photos', u.id);
               PS.uploads.delete(u.id);
               renderAll();
               renderPanel();
@@ -2157,7 +2122,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
       h('label', { class: 'dl-field' }, 'File type', fmtSel),
       h('label', { class: 'dl-field' }, 'Size', sizeSel),
       multi ? h('label', { class: 'dl-field' }, 'Slides', pagesSel) : null,
-      go, copy);
+      go, copy, ...HOOKS.download.map((fn) => fn(closePopover)).filter(Boolean));
   }
   async function exportImage(type, scale) {
     stopEditing();
@@ -2194,12 +2159,22 @@ Never invent facts, client names, locations, prices, product models or specs bey
     if (await downloadBlob(PS.makeZip(files), base + '-slides.zip')) toast(`Saved ${files.length} slides as a ZIP`);
   }
 
-  function designFileBlob(d) {
+  async function designFileBlob(d) {
     const used = new Set();
     const collect = (src) => { if (src && src.startsWith('upload:')) used.add(src.slice(7)); };
     for (const pg of d.pages) collect(pg.background && pg.background.image);
     for (const e of d.pages.flatMap((pg) => pg.elements)) if (e.type === 'image') collect(e.src);
-    const uploads = [...used].map((id) => PS.uploads.get(id)).filter(Boolean);
+    const uploads = [];
+    for (const id of used) {
+      const u = PS.uploads.get(id);
+      if (!u) continue;
+      if (u.src.startsWith('data:')) { uploads.push(u); continue; }
+      const im = await PS.loadImage(u.src); // a photo from the shared library: embed it so the file works anywhere
+      if (!im) continue;
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext('2d').drawImage(im, 0, 0);
+      uploads.push({ ...u, src: c.toDataURL('image/jpeg', 0.92) });
+    }
     const { thumb, ...clean } = d;
     return new Blob([JSON.stringify({ app: 'cht-canvas', version: 1, design: clean, uploads }, null, 1)], { type: 'application/json' });
   }
@@ -2223,7 +2198,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
         if (!r) return;
         stopEditing();
         const t = { id: 'u-' + PS.uid(), name: r.name || S.design.name, category: 'My template', format: (PS.formatOf(W(), H()) || {}).id || 'custom', updatedAt: Date.now(),
-          design: { width: W(), height: H(), pages: PS.clone(S.design.pages).map((pg) => ({ background: pg.background, elements: pg.elements.map(({ id, ...e }) => e) })) } };
+          design: { width: W(), height: H(), pages: PS.clone(S.design.pages).map((pg) => ({ ...(pg.slide ? { slide: pg.slide } : {}), background: pg.background, elements: pg.elements.map(({ id, ...e }) => e) })) } };
         t.thumb = await PS.thumbnail(PS.pageDesign(S.design, 0), 360);
         await PS.db.put('templates', t);
         await loadUserTemplates();
@@ -2238,8 +2213,9 @@ Never invent facts, client names, locations, prices, product models or specs bey
         await createAndOpen(copy);
         toast('Opened a copy');
       }),
+      ...HOOKS.more.map((fn) => fn(item)),
       h('div', { class: 'msep' }),
-      item('file', 'Export design file (.json)', () => { stopEditing(); downloadBlob(designFileBlob(S.design), safeName(S.design.name) + '.post.json'); }),
+      item('file', 'Export design file (.json)', async () => { stopEditing(); downloadBlob(await designFileBlob(S.design), safeName(S.design.name) + '.post.json'); }),
       item('upload', 'Import design file…', () => $('#json-input').click()),
       h('div', { class: 'msep' }),
       item('trash', 'Delete design', async () => {
@@ -2247,7 +2223,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
         const id = S.design.id;
         clearTimeout(saveTimer); saveTimer = null;
         S.design = null;
-        await PS.db.del('designs', id);
+        await PS.db.del('designs', id); if (PS.store) PS.store.designDeleted(id);
         go('');
       }),
     );
@@ -2328,6 +2304,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
     if (op === 'del') { if (pages.length < 2) return; pages.splice(i, 1); S.page = Math.min(i, pages.length - 1); }
     if (op === 'left' && i > 0) { [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]]; S.page = i - 1; }
     if (op === 'right' && i < pages.length - 1) { [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]]; S.page = i + 1; }
+    PS.story.renumber(S.design);
     S.sel = [];
     renderAll();
     commit();
@@ -2488,6 +2465,7 @@ Never invent facts, client names, locations, prices, product models or specs bey
     $('#home-custom').addEventListener('click', async () => { const r = await customSizeModal(); if (r) createAndOpen(blankDesign(r.w, r.h)); });
     $('#home-import').addEventListener('click', () => $('#json-input').click());
     $('#tpl-search').addEventListener('input', renderTemplateGrid);
+    $('#design-search').addEventListener('input', renderMyDesigns);
 
     const dl = h('datalist', { id: 'ps-sizes' }, [12, 16, 20, 24, 32, 40, 48, 56, 64, 72, 96, 120, 144, 200, 300].map((v) => h('option', { value: v })));
     document.body.append(dl);
@@ -2505,6 +2483,11 @@ Never invent facts, client names, locations, prices, product models or specs bey
 
   // Exposed for automated tests / debugging.
   window.PSApp = { state: S, exportImage, addText, addShape: (i) => addShape(SHAPE_ITEMS[i]), selectAll: () => { S.sel = S.design.elements.map((e) => e.id); renderSelectionUI(); } };
+
+  // Shared with the other modules (post, planner, create, motion, bulk).
+  PS.app = { S, $, $$, h, esc, clamp, icon, toast, modal, confirmModal, downloadBlob, safeName, timeAgo, go, route, createAndOpen, saveNow, scheduleSave, commit, commitSoon, renderAll, renderPanel, renderRail,
+    renderPageStrip, gotoPage, applyZoom, stopEditing, openPopover, closePopover, byId, selectedEls, renderSelectionUI, addElements, renderMyDesigns, handleFiles, resetHistory, fillImage,
+    PANELS, VIEWS, NAV, HOOKS, RAIL, ICONS, allTemplates: () => allTemplates(), designFromTemplate, templateThumb, blankDesign, designFileBlob, slideCount, attachPageAccessors };
 
   init();
 })();

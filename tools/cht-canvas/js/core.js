@@ -37,7 +37,9 @@
   /* ---------------- Fonts ---------------- */
   // Weights each family ships with on Google Fonts (keep in sync with the <link> in index.html).
   PS.FONTS = [
-    { name: 'Montserrat', w: [400, 700, 800], i: true },
+    { name: 'Montserrat', w: [400, 500, 600, 700, 800], i: true },
+    { name: 'Cormorant Garamond', w: [500, 600, 700], i: true },
+    { name: 'Fraunces', w: [400, 600], i: true },
     { name: 'Open Sans', w: [300, 400, 700], i: true },
     { name: 'Inter', w: [400, 700, 800], i: true },
     { name: 'Poppins', w: [400, 700, 800], i: true },
@@ -166,6 +168,9 @@
     burst: (w, h) => star(w, h, 12, 0.78),
     arrow: (w, h) => polygon(w, h, [[0, 0.3], [0.6, 0.3], [0.6, 0], [1, 0.5], [0.6, 1], [0.6, 0.7], [0, 0.7]]),
     heart: (w, h) => norm('M.5,.95 C.2,.72 0,.52 0,.3 C0,.12 .14,0 .3,0 C.4,0 .47,.06 .5,.15 C.53,.06 .6,0 .7,0 C.86,0 1,.12 1,.3 C1,.52 .8,.72 .5,.95 Z', w, h),
+    // Drawing helpers: a square line grid (stroke only) and a leader line that ends in a dot.
+    grid: (w, h) => { const st = 54; let d = ''; for (let x = st; x < w - 1; x += st) d += `M${n(x)},0 V${n(h)} `; for (let y = st; y < h - 1; y += st) d += `M0,${n(y)} H${n(w)} `; return d || 'M0,0'; },
+    leader: (w, h) => { const r = Math.min(9, w / 4, h / 2); return `M${n(r)},${n(h - r)} m${-n(r)},0 a${n(r)},${n(r)} 0 1 0 ${n(2 * r)},0 a${n(r)},${n(r)} 0 1 0 ${-n(2 * r)},0 M${n(r)},${n(h - r)} L${n(Math.min(w * 0.4, h))},0 H${n(w)}`; },
     bubble: (w, h) => norm('M.1,0 L.9,0 Q1,0 1,.1 L1,.65 Q1,.75 .9,.75 L.42,.75 L.2,1 L.24,.75 L.1,.75 Q0,.75 0,.65 L0,.1 Q0,0 .1,0 Z', w, h),
   };
   PS.shapePath = (e) => (PS.SHAPES[e.shape] || PS.SHAPES.rect)(e.w, e.h, e.radius || 0);
@@ -413,7 +418,7 @@
       id: PS.uid(),
       name: name || 'Untitled design',
       width, height,
-      pages: src.map((p) => ({ id: PS.uid(), background: PS.clone(p.background || blankBg()), elements: PS.prepareElements(p.elements || []) })),
+      pages: src.map((p) => ({ id: PS.uid(), ...(p.slide ? { slide: PS.clone(p.slide) } : {}), background: PS.clone(p.background || blankBg()), elements: PS.prepareElements(p.elements || []) })),
       createdAt: Date.now(),
       updatedAt: Date.now(),
     };
@@ -511,7 +516,7 @@
 
   /* ---------------- Storage (IndexedDB, falls back to memory) ---------------- */
   PS.db = (function () {
-    const STORES = ['designs', 'templates', 'uploads'];
+    const STORES = ['designs', 'templates', 'uploads', 'items', 'versions'];
     let dbp = null;
     const mem = Object.fromEntries(STORES.map((s) => [s, new Map()]));
     let useMem = false;
@@ -519,7 +524,7 @@
       if (dbp) return dbp;
       dbp = new Promise((res) => {
         try {
-          const r = indexedDB.open('post-studio', 1);
+          const r = indexedDB.open('post-studio', 2);
           r.onupgradeneeded = () => { for (const s of STORES) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
           r.onsuccess = () => res(r.result);
           r.onerror = () => { useMem = true; res(null); };
