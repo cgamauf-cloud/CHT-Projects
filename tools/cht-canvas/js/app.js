@@ -416,7 +416,11 @@
     const grid = $('#my-designs');
     const all = ((await PS.db.all('designs')) || []).sort((a, b) => b.updatedAt - a.updatedAt);
     const q = $('#design-search').value.trim().toLowerCase();
-    const designs = all.filter((d) => !q || (d.name + ' ' + (d.folder || '')).toLowerCase().includes(q));
+    const fold = PS.app.folderOf || (() => ''), names = [...new Set(all.map(fold).filter(Boolean))].sort(), frow = $('#folder-row');
+    if (S.folder && !names.includes(S.folder)) S.folder = '';
+    frow.innerHTML = ''; frow.hidden = !names.length;
+    if (names.length) for (const n of ['', ...names]) frow.append(h('button', { class: 'chip' + (n === (S.folder || '') ? ' on' : ''), onclick: () => { S.folder = n; renderMyDesigns(); } }, n || 'All designs'));
+    const designs = all.filter((d) => (!S.folder || fold(d) === S.folder) && (!q || (d.name + ' ' + fold(d)).toLowerCase().includes(q)));
     $('#designs-section').classList.toggle('none', !all.length);
     grid.innerHTML = '';
     if (all.length && !designs.length) { grid.append(h('div', { class: 'empty', style: 'grid-column:1/-1' }, 'No designs match.')); return; }
@@ -2488,7 +2492,7 @@
   // Shared with the other modules (post, planner, create, motion, bulk).
   PS.app = { S, $, $$, h, esc, clamp, icon, toast, modal, confirmModal, downloadBlob, safeName, timeAgo, go, route, createAndOpen, saveNow, scheduleSave, commit, commitSoon, renderAll, renderPanel, renderRail,
     renderPageStrip, gotoPage, applyZoom, stopEditing, openPopover, closePopover, byId, selectedEls, renderSelectionUI, addElements, renderMyDesigns, handleFiles, resetHistory, fillImage,
-    tb, setProp, PANELS, VIEWS, NAV, HOOKS, RAIL, ICONS, allTemplates: () => allTemplates(), designFromTemplate, templateThumb, blankDesign, designFileBlob, slideCount, attachPageAccessors };
+    tb, setProp, renderMyDesigns, PANELS, VIEWS, NAV, HOOKS, RAIL, ICONS, allTemplates: () => allTemplates(), designFromTemplate, templateThumb, blankDesign, designFileBlob, slideCount, attachPageAccessors };
 
   init();
 })();

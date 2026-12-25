@@ -200,5 +200,18 @@ Leave out fields a slide does not use. look: ${look ? `use "${look}"` : 'cinema 
     return t.length ? `Slide ${i + 1}: ${t.join(' | ')}` : '';
   }).filter(Boolean).join('\n');
 
-  PS.ai = { sampler, limits, why, ask, askJson, writeStory, toSlides, fillPhotos, photoBlob, designText, AUDIENCE, SLIDE_SPEC, VOICE };
+  // Apply a reviewer's note: only words change, only where the note asks. Changes d in place, returns new captions.
+  async function revise(d, post, note) {
+    const T = []; d.pages.forEach((pg, i) => pg.elements.forEach((e) => { if (e.type === 'text' && !e.hidden && !(pg.slide && pg.slide.kind === 'quote' && e.role === 'headline') && !/^(num|n\d|dotn\d)$/.test(e.role || '')) T.push({ i, e }); }));
+    const caps = Object.fromEntries(Object.entries((post && post.captions) || {}).filter(([, v]) => v));
+    const j = await askJson(`A reviewer looked at a finished post and asked for a change. Make that change and leave everything else exactly as it is. Never invent facts. Never change a client's quoted words.\n\nText on the slides:\n${JSON.stringify(T.map((t, k) => ({ id: k, slide: t.i + 1, part: (t.e.role || 'text').replace(/\d/, ''), text: t.e.text })))}\n\nCaptions:\n${JSON.stringify(caps)}\nRules: ${Object.keys(caps).map((k) => PS.platform(k).name + ': ' + PS.platform(k).rule).join(' ')}\n\nThe reviewer's note: "${note}"\n\nIf the note asks for something words cannot do, such as a different photo, leave the words alone and say so in "left". Keep slide text about as long as it is now.\nReply with only {"slides": [{"id": 0, "text": "new text"}], "captions": {"platform": "full new caption"}, "left": "one short sentence, or empty"}. List only what changed.`);
+    const hit = new Set(); let n = 0;
+    for (const x of Array.isArray(j.slides) ? j.slides : []) { const t = T[Number(x.id)], v = PS.copy.clean(String(x.text || '')).trim(); if (t && v && v !== t.e.text) { t.e.text = v; PS.fitText(t.e); hit.add(t.i); n++; } }
+    if (hit.size && PS.story.lookOf(d)) { const L = PS.story.relayout(d); for (const i of hit) if (d.pages[i].slide) d.pages[i] = L[i]; }
+    const out = { ...((post && post.captions) || {}) };
+    for (const [k, v] of Object.entries(j.captions || {})) if (caps[k] && v && PS.copy.clean(String(v)) !== caps[k]) { out[k] = PS.copy.clean(String(v)); n++; }
+    return { captions: out, n, left: String(j.left || '').slice(0, 200) };
+  }
+
+  PS.ai = { revise, sampler, limits, why, ask, askJson, writeStory, toSlides, fillPhotos, photoBlob, designText, AUDIENCE, SLIDE_SPEC, VOICE };
 })();

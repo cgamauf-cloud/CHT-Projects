@@ -381,15 +381,59 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       if (!posted.length) { area.append(h('div', { class: 'empty' }, 'Mark a post as Posted and it shows up here.')); return; }
       const bars = (title, l) => { const m = Math.max(...l.map((x) => x.avg), 1); return h('div', { class: 'ins' }, h('h3', { class: 'pl-sub' }, title), l.map((x) => h('div', { class: 'mix-row' }, h('span', {}, x.k), h('div', { class: 'mix-bar' }, h('i', { style: `width:${x.avg / m * 100}%;background:#00AEEF` })), h('small', {}, `${Math.round(x.avg)} · ${x.n} post${x.n > 1 ? 's' : ''}`)))); };
       if (I.done.length >= 2) area.append(h('div', { class: 'ins-row' }, bars('By theme', I.themes), bars('By story type', I.types), bars('By day', I.days)), I.done.length < 8 ? h('p', { class: 'hint' }, `Based on ${I.done.length} posts. Treat it as a hint until there are more.`) : null);
+      const old = iso(addDays(new Date(), -90)), best = posted.filter((p) => p.date && p.date <= old && thumbs.has(p.designId) && p.results && !live().some((x) => x.title === p.title && x.date > p.date)).sort((a, b) => score(b.results) - score(a.results)).slice(0, 4);
+      if (best.length) area.append(h('h3', { class: 'pl-sub' }, 'Worth posting again'), h('div', { class: 'up-row' }, best.map((p) => h('button', { class: 'up', onclick: () => postAgain(p) }, h('img', { src: thumbs.get(p.designId), alt: '' }), h('span', {}, h('small', {}, `${p.results.saves || 0} saves, ${p.results.shares || 0} shares`), h('b', {}, p.title), h('small', {}, 'Make a fresh draft'))))));
       const tb = h('table', { class: 'res' }, h('tr', {}, ['Post', 'Reach', 'Likes', 'Comments', 'Saves', 'Shares'].map((x) => h('th', {}, x))));
       for (const p of posted) tb.append(h('tr', {}, h('td', {}, h('button', { class: 'linkbtn', onclick: () => editPost(p, again) }, p.title)), ['reach', 'likes', 'comments', 'saves', 'shares'].map((k) => { const i = h('input', { type: 'number', min: 0, value: (p.results || {})[k] ?? '', 'aria-label': `${k} for ${p.title}` }); i.addEventListener('change', async () => { const cur = ST.get('posts', p.id); const rs = { ...(cur.results || {}) }; if (i.value === '') delete rs[k]; else rs[k] = +i.value; await ST.put('posts', { ...cur, results: rs }); }); return h('td', {}, i); })));
       area.append(h('div', { style: 'overflow-x:auto' }, tb));
     }
 
-    const VIEWS = [['month', 'Month', drawMonth], ['list', 'List', drawList], ['ideas', 'Ideas', drawIdeas], ['grid', 'Profile grid', drawGrid], ['results', 'Results', drawResults]];
+    const waiting = () => live().filter((p) => p.designId && thumbs.has(p.designId) && (p.status === 'review' || p.status === 'draft')).sort((a, b) => (a.status === b.status ? (a.date || '9999').localeCompare(b.date || '9999') : a.status === 'review' ? -1 : 1));
+    // One post at a time, the way a follower sees it: slides, then words, then a yes or a note.
+    let at = '', undo = null;
+    const lab = (l, x) => h('label', {}, l, x);
+    async function drawReview() {
+      const q = waiting(), i = Math.max(0, q.findIndex((p) => p.id === at)), p = q[i];
+      if (!p) { area.append(h('div', { class: 'empty' }, h('b', {}, 'All caught up.'), h('p', {}, 'Drafts with a design wait here until you say yes.'))); return; }
+      at = p.id; const box = h('div', { class: 'rq' }); area.append(box);
+      const d = await PS.db.get('designs', p.designId); if (!d || !box.isConnected) return; PS.normalizeDesign(d);
+      const strip = h('div', { class: 'rq-strip' }), next = () => { at = (q[i + 1] || q[0]).id; again(); };
+      d.pages.forEach((_, n) => { const c = h('div', { class: 'rq-s', style: `aspect-ratio:${d.width}/${d.height}` }); strip.append(c); PS.renderToCanvas(PS.pageDesign(d, n), 640 / d.width, { opaque: true }).then((k) => { k.setAttribute('role', 'img'); k.setAttribute('aria-label', (p.alt || [])[n] || 'Slide ' + (n + 1)); c.append(k); }); });
+      const caps = {}, cbox = h('div', { class: 'm-fields' }), flags = h('div', {});
+      const empty = d.pages.map((pg, n) => (pg.elements.some((e) => e.type === 'image' && !e.src && !e.hidden) ? n + 1 : 0)).filter(Boolean);
+      const check = () => { flags.innerHTML = ''; if (empty.length) flags.append(h('div', { class: 'note fix' }, `Slide${empty.length > 1 ? 's' : ''} ${empty.join(', ')} still need${empty.length > 1 ? '' : 's'} a photo.`)); for (const id of p.platforms || []) { const t = caps[id] ? caps[id].value : ''; if (!t) flags.append(h('div', { class: 'note warn' }, `No ${PS.platform(id).name} caption yet.`)); else for (const l of PS.copy.lint(t, id)) if (l.level !== 'note') flags.append(h('div', { class: 'note ' + l.level }, `${PS.platform(id).name}: ${l.msg}`)); } };
+      for (const [id, v] of Object.entries(p.captions || {})) if (v) { const t = h('textarea', { class: 'w-input', rows: 7 }); t.value = v; t.addEventListener('input', check); caps[id] = t; cbox.append(lab(PS.platform(id).name, t)); }
+      check();
+      const date = h('input', { type: 'date', class: 'w-input', value: p.date || (openSlots(addDays(new Date(), 1), 8)[0] || {}).date || '' }), time = h('input', { type: 'time', class: 'w-input', value: p.time || '11:00' }), note = h('input', { class: 'w-input', placeholder: 'What should change?', value: p.feedback || '' });
+      const save = (x) => ST.put('posts', { ...ST.get('posts', p.id), captions: { ...p.captions, ...Object.fromEntries(Object.entries(caps).map(([k, t]) => [k, t.value])) }, ...x });
+      const when = () => ({ date: date.value, time: date.value ? time.value : '' });
+      const fix = h('button', { class: 'btn', html: icon('sparkle', 16) + 'Let Claude change it' });
+      fix.addEventListener('click', async () => {
+        if (!note.value.trim()) { note.focus(); return; } if (!(await PS.ai.sampler())) { toast('This works when the page is open inside Claude.', 5000); return; }
+        fix.disabled = true; fix.textContent = 'Changing it…';
+        try {
+          const was = PS.clone(d), cur = await save(when()), wasCaps = cur.captions, r = await PS.ai.revise(d, cur, note.value.trim());
+          if (r.n) { d.updatedAt = Date.now(); d.thumb = await PS.thumbnail(PS.pageDesign(d, 0), 440); await PS.db.put('designs', d); ST.designChanged(d); await ST.put('posts', { ...ST.get('posts', p.id), captions: r.captions, feedback: r.left || '' }); undo = { id: p.id, was, wasCaps }; }
+          toast(r.n ? `${r.n} change${r.n > 1 ? 's' : ''} made.${r.left ? ' ' + r.left : ''}` : r.left || 'Nothing needed to change.', 6000); again();
+        } catch (e) { toast(PS.ai.why(e), 5000); fix.disabled = false; fix.innerHTML = icon('sparkle', 16) + 'Let Claude change it'; }
+      });
+      if (undo && undo.id === p.id) flags.prepend(h('div', { class: 'note' }, h('span', {}, 'Claude changed this one.'), h('button', { class: 'linkbtn', onclick: async () => { const u = undo; undo = null; u.was.updatedAt = Date.now(); await PS.db.put('designs', u.was); ST.designChanged(u.was); await ST.put('posts', { ...ST.get('posts', p.id), captions: u.wasCaps }); again(); } }, 'Put it back')));
+      box.append(h('div', { class: 'rq-top' }, h('h2', {}, p.title), h('small', {}, `${i + 1} of ${q.length} · ${statusName(p.status)}`)), strip,
+        h('div', { class: 'rq-b' }, cbox, h('div', { class: 'm-fields' }, flags, h('div', { class: 'two' }, lab('Date', date), lab('Time', time)), h('button', { class: 'btn primary', onclick: async () => { if (empty.length && !(await A.confirmModal('Approve without a photo?', `Slide ${empty.join(', ')} has an empty photo space.`, 'Approve anyway'))) return; await save({ ...when(), status: 'approved', feedback: '' }); toast('Approved'); next(); } }, 'Approve'), lab('Or ask for a change', note),
+          h('div', { class: 'cap-tools' }, fix, h('button', { class: 'btn', onclick: async () => { if (!note.value.trim()) { note.focus(); return; } await save({ ...when(), status: 'draft', feedback: note.value.trim() }); toast('Note saved on the draft'); next(); } }, 'Save the note'), h('button', { class: 'btn', onclick: async () => { await save({}); A.go('#design-' + d.id); } }, 'Open design'), h('button', { class: 'btn ghost', onclick: async () => { await save({}); next(); } }, 'Skip')))));
+    }
+    // A proven post comes back as a fresh draft in the next open slot.
+    async function postAgain(p) {
+      const d = await PS.db.get('designs', p.designId); if (!d) { toast('The design for this post is gone.'); return; }
+      const s = openSlots(addDays(new Date(), 1), 12)[0] || {}, copy = { ...PS.clone(d), id: PS.uid(), createdAt: Date.now(), updatedAt: Date.now() };
+      const q = await ST.put('posts', { title: p.title, designId: copy.id, status: 'draft', pillar: p.pillar, recipe: p.recipe, audience: p.audience, platforms: p.platforms, captions: p.captions, alt: p.alt, campaign: p.campaign, date: s.date || '', time: s.time || '', feedback: `Posted before${p.date ? ' on ' + p.date : ''}. Give it a new first line and a new cover.` });
+      copy.post = q.id; await PS.db.put('designs', copy); ST.designChanged(copy); toast('Back as a draft. Find it under Review.', 5000); again();
+    }
+
+    const VIEWS = [['month', 'Month', drawMonth], ['review', 'Review', drawReview], ['list', 'List', drawList], ['ideas', 'Ideas', drawIdeas], ['grid', 'Profile grid', drawGrid], ['results', 'Results', drawResults]];
     function draw() {
       head.innerHTML = ''; area.innerHTML = '';
-      head.append(h('div', { class: 'tabs big' }, VIEWS.map(([id, n]) => h('button', { class: id === mode ? 'on' : '', onclick: () => { mode = id; draw(); } }, n))), h('div', { class: 'grow' }),
+      head.append(h('div', { class: 'tabs big' }, VIEWS.map(([id, n]) => h('button', { class: id === mode ? 'on' : '', onclick: () => { mode = id; draw(); } }, id === 'review' && waiting().length ? `${n} (${waiting().length})` : n))), h('div', { class: 'grow' }),
         h('button', { class: 'btn', onclick: (ev) => A.openPopover(ev.currentTarget, exportMenu()) }, 'Export'), h('button', { class: 'btn', onclick: () => editPost({}, again) }, 'Add post'), h('button', { class: 'btn primary', html: icon('sparkle', 16) + 'Plan ahead', onclick: () => planDialog(again) }));
       VIEWS.find(([id]) => id === mode)[2]();
     }

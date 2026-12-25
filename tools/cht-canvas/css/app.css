@@ -544,3 +544,12 @@ textarea { font: inherit; color: inherit; }
 .ctx-toolbar { overflow-x: auto; scrollbar-width: thin; } .ctx-toolbar > * { flex: none; } .ctx-toolbar > .grow { flex: 1 0 8px; }
 
 .pn h4 { margin: 14px 0 4px; font-size: 15px; } .pn-strip { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; min-height: 60px; } .pn-strip button { border: 1px solid var(--line); padding: 0; background: none; flex: none; } .pn-strip img { height: 150px; display: block; } .pn-cap { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; } .pn-cap b { min-width: 130px; } a.btn { text-decoration: none; color: inherit; }
+
+/* review, reveal, reviews */
+.ba-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .ba-slot { width: 100%; height: 130px; border: 1px dashed #aab; background: #fafbfc; position: relative; padding: 0; overflow: hidden; font-weight: 600; } .ba-slot img { width: 100%; height: 100%; object-fit: cover; display: block; } .ba-slot span { position: absolute; left: 8px; bottom: 8px; background: rgba(0,0,0,.75); color: #fff; padding: 3px 8px; font-size: 12px; } .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } .three input { width: 100%; }
+.rv { display: grid; grid-template-columns: 1fr 210px; gap: 10px; margin-top: 10px; } .rv small { display: block; margin-top: 6px; color: var(--muted); } .rv small.late { color: #b3261e; } .rv-ok { display: flex; gap: 6px; align-items: center; margin: 14px 0; }
+.rq-top { display: flex; align-items: baseline; gap: 12px; margin: 4px 0 12px; } .rq-top h2 { margin: 0; font-size: 20px; } .rq-top small { color: var(--muted); } .rq-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: 10px; } .rq-s { height: 400px; flex: none; background: #ddd; scroll-snap-align: start; } .rq-s canvas { height: 100%; width: 100%; display: block; } .rq-b { display: grid; grid-template-columns: 1fr 340px; gap: 24px; margin-top: 16px; align-items: start; }
+#folder-row { margin-bottom: 14px; }
+@media (max-width: 760px) { .rq-b, .rv { grid-template-columns: 1fr; } .rq-s { height: 330px; } .three { grid-template-columns: 1fr; } }
+
+.rq .m-fields { display: grid; gap: 14px; align-content: start; } .m-fields label .w-input, .m-fields label textarea { font-weight: 400; } .rq .btn.primary { justify-content: center; padding: 12px; }

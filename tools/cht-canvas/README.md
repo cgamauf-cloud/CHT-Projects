@@ -1,6 +1,56 @@
 # CHT Canvas
 
-Chicagoland Home + Theatre's Canva-style editor for social posts and carousels. It runs entirely in the browser with no build step, no server and no account. Designs, uploads and your own templates are saved in the browser (IndexedDB).
+Chicagoland Home + Theatre's studio for social content: write, design, check, plan, record and post. It runs in the browser with no build step. Opened as a file or from a local server it keeps everything in that browser. Opened as the Claude artifact it also writes with Claude and syncs between devices.
+
+## The three pages
+
+**Studio** starts a post from a sentence and a few photos, or from a template or blank size. Three house looks (Cinema, Gallery, Studio Plan) share one layout engine, so any post can switch look or size and be laid out again.
+
+**Planner**
+- Month, List, Ideas, Profile grid and Results.
+- **Review** shows one draft at a time with its slides, captions and checks. Approve it, leave a note, or let Claude make the change. Client quotes are never rewritten.
+- Plan ahead fills open slots from the idea bank or with Claude and keeps the mix near its targets.
+- **Post it now** saves the slides, copies each caption and opens each site. You press post.
+- Results can be typed in or imported from a Meta Business Suite content export. Old posts that did well can come back as fresh drafts.
+- Exports: everything as a ZIP, a schedule sheet, calendar reminders, a photo shot list for the crew.
+
+**Tools**
+- One project, a month of posts
+- Reel from phone clips (titles, words on clips, clip sound, music)
+- Before and after video
+- Reviews into posts
+- Posts from a sheet
+- Brand a batch of photos
+- Tracked links and QR codes
+- Answer a comment or message
+- Teach the writer (facts and favorite captions Claude should use)
+- Hashtags and calls to action
+- Backup and restore
+
+In the editor, the **Look**, **Post** and **Check** panels hold the look switcher, captions for every platform, previews, video recording, and the brand and copy checks. Select any text for **Rewrite**.
+
+## Files
+
+| File | Holds |
+|---|---|
+| `js/core.js` | Drawing, text layout, storage, export |
+| `js/app.js` | The editor and home screen; shares helpers as `PS.app` |
+| `js/story.js` | Looks and slide layouts |
+| `js/recipes.js` | Story types, content themes and their targets |
+| `js/store.js` | Synced posts and settings, version history |
+| `js/claude.js` | Platform rules, copy checks, everything that asks Claude |
+| `js/create.js`, `post.js`, `planner.js`, `motion.js` | Create box, publishing panels, planner, video |
+| `js/tools.js`, `clips.js`, `campaign.js`, `writer.js`, `extras.js` | The Tools page |
+| `js/cht.js`, `cht-assets.js` | Brand kit and logos |
+| `build.py` | `python3 build.py out.html` packs one file for the artifact |
+
+See [AUTOMATION.md](AUTOMATION.md) for how Claude can put finished drafts into the planner.
+
+## Limits worth knowing
+
+- Nothing is posted for you. Direct scheduling through HubSpot needs a HubSpot admin to grant the `social.read` permission first.
+- Video is recorded in real time, so keep the tab in front. Safari and most Chrome installs save MP4. Some browsers can only save WebM, which Instagram does not accept.
+- `js/project-weber-assets.js` holds client photos and is not in the repository. The app works without it.
 
 ## Run it
 
@@ -29,7 +79,6 @@ Fonts load from Google Fonts. If you're offline, the editor still works with sys
 - **Real CHT logos** (primary and white), pulled from the CHT Design System in Claude Design, built in (`js/cht-assets.js`). Buttons are rectangular (2px corners) and photos are sharp-cornered, per the design system.
 - **Studio tools:** crop and reposition photos inside frames (double-click a photo), photo looks (B&W, Warm, Cool, Vivid, Soft, Cinema, Golden), flip, group and ungroup (Ctrl+G), multi-select and group scaling, distribute spacing, copy and paste style, photo grid layouts, layout guides (brand margins, center, thirds) and platform safe zones (Story UI, Instagram 3:4 grid crop).
 - **More sizes:** LinkedIn and Facebook covers, YouTube banner, Google Business post, email header, presentation, and print (flyer, postcard, business card, one-pager at 300 dpi). Export as PNG, JPG, ZIP of slides, or PDF sized for print.
-- **Write panel:** an AI copywriter that drafts Instagram, Facebook or LinkedIn captions in CHT's voice from the text on your slides, and suggests headline rewrites. It only works when the app is opened inside Claude.
 - **Slides:** add, duplicate, reorder and delete slides from the strip under the canvas (PageUp/PageDown to move between them). Resize applies to every slide, and Download can save all slides as a ZIP of numbered images.
 
 Brand content lives in `js/cht.js`.
