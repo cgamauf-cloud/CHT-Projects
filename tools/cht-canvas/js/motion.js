@@ -54,31 +54,33 @@
 
   const mime = () => ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
 
-  async function record(canvas, M, { move, music, onProgress, signal }) {
+  async function record(canvas, M, { move, music, onProgress, signal, draw = (ctx, t) => frame(ctx, M, t, move), sounds = null }) {
     const type = mime();
     if (!type || !canvas.captureStream) throw new Error('This browser cannot record video. Chrome or Safari can.');
     const ctx = canvas.getContext('2d'), stream = canvas.captureStream(30);
     let ac = null, src = null;
+    if (music || sounds) { ac = new AudioContext(); await ac.resume(); }
+    const out = ac && ac.createMediaStreamDestination();
+    if (sounds) sounds(ac, out);
     if (music) {
-      ac = new AudioContext(); await ac.resume();
       const buf = await ac.decodeAudioData(await music.arrayBuffer());
-      const out = ac.createMediaStreamDestination(), g = ac.createGain();
+      const g = ac.createGain(), loud = sounds ? 0.35 : 0.9;
       src = ac.createBufferSource(); src.buffer = buf; src.loop = buf.duration < M.total; src.connect(g); g.connect(out);
-      g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.linearRampToValueAtTime(0.9, ac.currentTime + 0.4);
-      g.gain.setValueAtTime(0.9, ac.currentTime + Math.max(0.5, M.total - 1.5)); g.gain.linearRampToValueAtTime(0.0001, ac.currentTime + M.total);
-      stream.addTrack(out.stream.getAudioTracks()[0]);
+      g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.linearRampToValueAtTime(loud, ac.currentTime + 0.4);
+      g.gain.setValueAtTime(loud, ac.currentTime + Math.max(0.5, M.total - 1.5)); g.gain.linearRampToValueAtTime(0.0001, ac.currentTime + M.total);
     }
+    if (out) stream.addTrack(out.stream.getAudioTracks()[0]);
     const chunks = [], rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6, audioBitsPerSecond: 160e3 });
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const ended = new Promise((r) => (rec.onstop = r));
-    frame(ctx, M, 0, move);
+    await draw(ctx, 0);
     rec.start(500); if (src) src.start();
     const t0 = performance.now();
     await new Promise((res) => {
       const tick = () => {
         const t = (performance.now() - t0) / 1000;
         if (t >= M.total || signal.aborted) { res(); return; }
-        frame(ctx, M, t, move); onProgress(t / M.total);
+        draw(ctx, t); onProgress(t / M.total);
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);

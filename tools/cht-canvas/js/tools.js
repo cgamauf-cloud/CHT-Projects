@@ -165,15 +165,15 @@
     root.append(h('p', {}, 'One file with every design, photo, template and planned post. Keep a copy somewhere safe, or use it to move to another browser.'), h('div', { class: 'cap-tools' }, make, h('button', { class: 'btn', onclick: () => file.click() }, 'Restore from a backup')), file);
   }
 
-  const TOOLS = [
+  const TOOLS = PS.TOOLS = [
     ['bulk', 'Posts from a sheet', 'layers', bulkTool], ['photos', 'Brand a batch of photos', 'image', photoTool], ['links', 'Tracked links and QR codes', 'link', linkTool], ['words', 'Hashtags and calls to action', 'text', wordsTool], ['backup', 'Backup and restore', 'file', backupTool],
   ];
-  let cur = 'bulk';
+  let cur = 'campaign';
   A.NAV.push(['tools', 'Tools', 'layers']);
   A.VIEWS.tools = (root) => {
     const side = h('div', { class: 'tool-side' }), area = h('div', { class: 'tool-area' });
     const draw = () => { side.innerHTML = ''; area.innerHTML = ''; for (const [id, n, ic] of TOOLS) side.append(h('button', { class: id === cur ? 'on' : '', html: icon(A.ICONS[ic] ? ic : 'star', 18) + `<span>${n}</span>`, onclick: () => { cur = id; draw(); } })); const T = TOOLS.find(([id]) => id === cur); area.append(h('h2', {}, T[1])); T[3](area); };
     draw(); root.append(h('div', { class: 'tools' }, side, area));
   };
-  PS.tools = { parseCsv, fillRow, qrCanvas, TOOLS };
+  PS.tools = { open: (id) => { cur = id; A.go('#tools'); }, parseCsv, fillRow, qrCanvas, TOOLS };
 })();

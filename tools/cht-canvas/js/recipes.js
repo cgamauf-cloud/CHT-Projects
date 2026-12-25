@@ -136,6 +136,47 @@
         s('photo', { headline: 'See it, hear it, sit in it.' }),
         s('close', { headline: 'Save your seat', body: '3100 N Tripp Ave, Chicago. Reply to reserve.' }),
       ] },
+    { id: 'faq', name: 'Questions we hear every week', look: 'studio', series: 'education', pillar: 'education', audience: 'homeowners', about: 'Real questions, answered in one breath each.',
+      slides: [
+        s('cover', { kicker: 'You asked', headline: 'Three questions we hear every week' }),
+        s('statement', { kicker: 'Question one', headline: 'When should we call you?', body: 'Before the walls close. The earlier we see the plans, the less you see of us later.' }),
+        s('statement', { kicker: 'Question two', headline: 'Will my parents be able to use it?', body: 'Yes. If a guest needs a lesson, we have not finished.' }),
+        s('statement', { kicker: 'Question three', headline: 'Can you work with our designer?', body: 'We hope so. It is how the best rooms happen.' }),
+        s('close', { headline: 'What would you ask?', body: 'Leave it in the comments.' }),
+      ] },
+    { id: 'myth', name: 'What people get wrong', look: 'cinema', series: 'education', pillar: 'education', audience: 'homeowners', about: 'Turns a common belief around. Good for saves and comments.',
+      slides: [
+        s('cover', { kicker: 'Worth knowing', headline: 'What people get wrong about home theaters' }),
+        s('statement', { kicker: 'They think', headline: 'You need a basement.' }),
+        s('split', { kicker: 'In truth', headline: 'You need a plan', body: 'A bonus room or a quiet corner can carry a film beautifully.' }),
+        s('statement', { kicker: 'They think', headline: 'It has to look like a cinema.' }),
+        s('split', { kicker: 'In truth', headline: 'It can look like your home', body: 'The screen appears when you want it. The rest of the time, it is a living room.' }),
+        s('close', { headline: 'What did you believe?', body: 'Tell us in the comments.' }),
+      ] },
+    { id: 'partner', name: 'Thank a partner', look: 'gallery', series: 'project', pillar: 'trade', audience: 'designers', about: 'Give the credit away. Tag the builder, designer or architect.',
+      slides: [
+        s('cover', { kicker: 'Made together', headline: 'The people who made this room possible' }),
+        s('photo', { headline: 'The designer who chose every line.' }),
+        s('photo', { headline: 'The builder who held the schedule.' }),
+        s('split', { kicker: 'Our part', headline: 'Making sure you never notice ours', body: 'Good partners make quiet technology possible.' }),
+        s('close', { headline: 'Thank you', body: 'Tag the team in the caption.' }),
+      ] },
+    { id: 'hiring', name: 'We are hiring', look: 'studio', series: 'event', pillar: 'community', audience: 'business', about: 'Shows the craft first, the job second.',
+      slides: [
+        s('cover', { kicker: 'Join the team', headline: 'Come build rooms people remember' }),
+        s('list', { kicker: 'You might fit here', headline: 'If this sounds like you', items: ['You label the cable nobody will see.', 'You leave a home cleaner than you found it.', 'You like getting it right.'] }),
+        s('photo', { headline: 'This is what a good day looks like.' }),
+        s('close', { headline: 'Send us a note', body: 'Tell us what you are proud of building.' }),
+      ] },
+    { id: 'greeting', name: 'Season greeting', look: 'cinema', series: 'event', pillar: 'community', audience: 'homeowners', about: 'One warm photo, one kind line. No selling.',
+      slides: [s('cover', { kicker: 'From all of us', headline: 'Wishing you a warm room and good company' })] },
+    { id: 'thisorthat', name: 'This or that', look: 'cinema', series: 'education', pillar: 'community', audience: 'homeowners', format: 'story', about: 'Story frames made for a poll sticker.',
+      slides: [
+        s('cover', { kicker: 'Quick question', headline: 'Which one is yours?' }),
+        s('pair', { labels: ['This', 'That'], headline: 'Add a poll here' }),
+        s('pair', { labels: ['This', 'That'], headline: 'And this one?' }),
+        s('close', { headline: 'We will share the winner tomorrow', body: 'Come back and see.' }),
+      ] },
   ];
   PS.recipeById = (id) => PS.RECIPES.find((r) => r.id === id);
 
@@ -147,6 +188,12 @@
       get design() { return (d ??= { width: f.w, height: f.h, pages: PS.story.render(r.slides, { look: r.look, w: f.w, h: f.h }) }); } };
   };
   PS.TEMPLATES.unshift(...PS.RECIPES.map(lazy));
+
+  // Instagram highlight covers: one icon per Story-size slide, centered where Instagram crops the circle.
+  const HL = [['film', 'Theaters'], ['home', 'Smart home'], ['bulb', 'Lighting'], ['shades', 'Shades'], ['music', 'Music'], ['sun', 'Outdoor'], ['wifi', 'Networks'], ['shield', 'Security'], ['pin', 'Showroom'], ['check', 'Reviews']];
+  const covers = (id, name, bg, ink, look) => ({ id, name, format: 'story', category: look, series: 'event', brand: 'cht', gen: 2, about: 'Instagram highlight covers icons',
+    design: { width: 1080, height: 1920, pages: HL.map(([ic]) => ({ background: { color: bg, gradient: null, image: null }, elements: [{ type: 'icon', icon: ic, x: 415, y: 835, w: 250, h: 250, color: ink, strokeWidth: 1.1 }] })) } });
+  PS.TEMPLATES.push(covers('hl-dark', 'Highlight covers, dark', '#0B0B0C', '#FFFFFF', 'Highlights'), covers('hl-blue', 'Highlight covers, blue', '#00AEEF', '#FFFFFF', 'Highlights'), covers('hl-warm', 'Highlight covers, warm', '#F7F4EF', '#1E1D1B', 'Highlights'));
 
   PS.PILLARS = [
     { id: 'showcase', name: 'Finished rooms', color: '#00AEEF', target: 35 },

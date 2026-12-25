@@ -89,12 +89,13 @@
     const res = {};
     const results = p.status === 'posted' ? h('div', { class: 'res-row' }, ['reach', 'likes', 'comments', 'saves', 'shares'].map((k) => field(k[0].toUpperCase() + k.slice(1), (res[k] = h('input', { class: 'w-input', type: 'number', min: 0, value: (p.results || {})[k] ?? '' }))))) : null;
     const left = h('div', { class: 'pe-side' }, design && design.thumb ? h('img', { src: design.thumb, alt: '' }) : h('div', { class: 'pe-none' }, 'No design yet'));
-    const body = h('div', { class: 'pe' }, left, h('div', { class: 'pe-form m-fields' }, field('Title', F.title), h('div', { class: 'two' }, field('Date', F.date), field('Time', F.time)), h('div', { class: 'two' }, field('Status', F.status), field('Theme', F.pillar)), field('Story type', F.recipe), h('div', {}, h('span', { class: 'c-label' }, 'Platforms'), PS.create.chipRow(PS.PLATFORMS.map((x) => [x.id, x.name]), (i) => plats.has(i), (i) => (plats.has(i) ? plats.delete(i) : plats.add(i)))), field('Notes', F.notes), results, caps));
-    const r = await A.modal({ title: p.id ? 'Edit post' : 'New post', body, wide: true, actions: [...(p.id ? [{ label: 'Remove', value: 'del', danger: true }] : []), { label: 'Cancel', value: null }, { label: 'Save', value: 'save', enter: true }, { label: design ? 'Open design' : 'Make the design', value: 'open', primary: true }] });
+    const body = h('div', { class: 'pe' }, left, h('div', { class: 'pe-form m-fields' }, field('Title', F.title), h('div', { class: 'two' }, field('Date', F.date), field('Time', F.time)), h('div', { class: 'two' }, field('Status', F.status), field('Theme', F.pillar)), field('Story type', F.recipe), h('div', {}, h('span', { class: 'c-label' }, 'Platforms'), PS.create.chipRow(PS.SOCIAL.map((x) => [x.id, x.name]), (i) => plats.has(i), (i) => (plats.has(i) ? plats.delete(i) : plats.add(i)))), field('Notes', F.notes), results, caps));
+    const r = await A.modal({ title: p.id ? 'Edit post' : 'New post', body, wide: true, actions: [...(p.id ? [{ label: 'Remove', value: 'del', danger: true }] : []), { label: 'Cancel', value: null }, ...(design && p.id && p.status !== 'posted' ? [{ label: 'Post it now', value: 'now' }] : []), { label: 'Save', value: 'save', enter: true }, { label: design ? 'Open design' : 'Make the design', value: 'open', primary: true }] });
     if (!r) return;
     if (r === 'del') { if (await A.confirmModal('Remove this post?', design ? 'It leaves the planner. The design stays in Your designs.' : 'It leaves the planner.', 'Remove', true)) { await ST.del('posts', p.id); done(); } return; }
     const results2 = results ? Object.fromEntries(Object.entries(res).filter(([, i]) => i.value !== '').map(([k, i]) => [k, +i.value])) : p.results;
     const rec = await ST.put('posts', { ...p, title: F.title.value.trim() || 'Untitled post', date: F.date.value, time: F.time.value || (F.date.value ? '11:00' : ''), status: F.status.value, pillar: F.pillar.value, recipe: F.recipe.value, notes: F.notes.value.trim(), platforms: [...plats], ...(results2 ? { results: results2 } : {}) });
+    if (r === 'now') { await postNow(rec, done); return; }
     if (r === 'open') {
       if (design) { A.go('#design-' + design.id); return; }
       await makeNow(rec);
@@ -109,6 +110,25 @@
     if (!r) return;
     toast(r === 'ai' ? 'Claude is writing your post. This takes about a minute…' : 'Building…', 120000);
     try { const { design } = await build(rec, { ai: r === 'ai', photos: picker.get() }); toast('Ready', 1000); A.go('#design-' + design.id); } catch (e) { toast(PS.ai.why(e), 6000); }
+  }
+
+  /* ---------------- Post it now ---------------- */
+  // A step by step sheet that works from a phone: save the slides, copy the words, open the app, mark it done.
+  async function postNow(p, done = () => {}) {
+    const d = p.designId && (await PS.db.get('designs', p.designId));
+    if (!d) { toast('This post needs a design first.'); return; }
+    PS.normalizeDesign(d);
+    const LINKS = { instagram: 'https://www.instagram.com/', facebook: 'https://www.facebook.com/', linkedin: 'https://www.linkedin.com/feed/', google: 'https://business.google.com/', pinterest: 'https://www.pinterest.com/pin-creation-tool/', x: 'https://x.com/compose/post', tiktok: 'https://www.tiktok.com/upload' };
+    const files = [], strip = h('div', { class: 'pn-strip' }, 'Preparing the slides…');
+    const ready = (async () => { for (let i = 0; i < d.pages.length; i++) { const c = await PS.renderToCanvas(PS.pageDesign(d, i), 1, { opaque: true }); files.push(new File([await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.93))], `${A.safeName(p.title)}-${pad(i + 1)}.jpg`, { type: 'image/jpeg' })); } strip.innerHTML = ''; files.forEach((f, i) => strip.append(h('button', { title: 'Save slide ' + (i + 1), onclick: () => A.downloadBlob(f, f.name) }, h('img', { src: URL.createObjectURL(f), alt: 'Slide ' + (i + 1) })))); })();
+    const share = h('button', { class: 'btn primary', hidden: true, onclick: async () => { await ready; try { await navigator.share({ files }); } catch (e) { if (e.name !== 'AbortError') toast('Sharing is blocked here. Save the slides instead.'); } } }, 'Share the slides to an app');
+    ready.then(() => { try { share.hidden = !(navigator.canShare && navigator.canShare({ files })); } catch (e) { /* stays hidden */ } });
+    const all = h('button', { class: 'btn', onclick: async () => { await ready; const z = PS.makeZip(await Promise.all(files.map(async (f) => ({ name: f.name, data: await PS.post.bytes(f) })))); if (await A.downloadBlob(z, A.safeName(p.title) + '.zip')) toast('Saved'); } }, 'Save all (.zip)');
+    const caps = h('div', {});
+    for (const id of p.platforms || []) { const P = PS.platform(id), t = (p.captions || {})[id]; caps.append(h('div', { class: 'pn-cap' }, h('b', {}, P.name), t ? h('button', { class: 'btn', onclick: () => PS.post.copyText(t, P.name + ' caption copied') }, 'Copy caption') : h('span', { class: 'hint' }, 'No caption yet'), LINKS[id] ? h('a', { class: 'btn', href: LINKS[id], target: '_blank', rel: 'noopener noreferrer' }, 'Open ' + P.name) : null)); }
+    const alt = (p.alt || []).map((a, i) => (a ? `Slide ${i + 1}: ${a}` : '')).filter(Boolean).join('\n');
+    const r = await A.modal({ title: 'Post it now', wide: true, body: h('div', { class: 'pn' }, h('h4', {}, '1. Get the slides'), h('p', { class: 'hint' }, 'Tap a slide to save it on its own.'), strip, h('div', { class: 'cap-tools' }, share, all), h('h4', {}, '2. Copy the words and open the app'), caps, alt ? h('button', { class: 'linkbtn', onclick: () => PS.post.copyText(alt, 'Alt text copied') }, 'Copy the alt text') : null), actions: [{ label: 'Close', value: null }, { label: 'I posted it', value: 'ok', primary: true }] });
+    if (r === 'ok') { const now = new Date(); await ST.put('posts', { ...ST.get('posts', p.id), status: 'posted', date: p.date && p.date <= iso(now) ? p.date : iso(now), time: p.time || `${pad(now.getHours())}:${pad(now.getMinutes())}` }); toast('Marked as posted. Add its numbers in Results next week.', 4000); done(); }
   }
 
   /* ---------------- Exports ---------------- */
@@ -143,6 +163,26 @@
       files.push({ name: folderOf(p) + '/captions.txt', data: PS.post.text(PS.post.captionFile(d, p)) });
     }
     return PS.makeZip(files);
+  }
+
+  /* ---------------- Shot list ---------------- */
+  const SHOTS = {
+    cover: 'The strongest view of the finished room. Lights at evening level, lamps on, nobody in frame.',
+    photo: 'A wide or a mood shot that can fill the whole screen. Leave calm space near the bottom for words.',
+    split: 'One clear detail, straight on. Shoot it upright and a little wider than you need.',
+    pair: 'Two photos from exactly the same spot, before and after. Mark the floor so the corner matches.',
+    quote: 'A quiet shot of the room, slightly out of focus works well.', plan: 'The floor plan or drawing, flat and evenly lit, no shadows.',
+  };
+  function shotList(posts) {
+    const L = ['PHOTO SHOT LIST', 'Shoot upright (portrait). Clean the lens. Level the horizon. Take three of each.', ''];
+    for (const p of posts) {
+      const R = PS.recipeById(p.recipe);
+      L.push(`${p.date ? parse(p.date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) : 'No date'}: ${p.title}`, ...(p.notes || p.brief ? ['  ' + (p.notes || p.brief)] : []));
+      const kinds = R ? R.slides.filter((s) => SHOTS[s.kind]) : [{ kind: 'cover' }, { kind: 'split' }];
+      kinds.forEach((s, i) => L.push(`  [ ] ${i + 1}. ${SHOTS[s.kind]}${s.headline && R ? ` (Slide says: "${s.headline}")` : ''}`));
+      L.push('');
+    }
+    return L.join('\r\n');
   }
 
   /* ---------------- Plan ahead ---------------- */
@@ -207,6 +247,23 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
   }
 
   /* ---------------- Results ---------------- */
+  // Reads the content export from Meta Business Suite (and similar sheets) and matches rows to planned posts.
+  async function importResults(text) {
+    const { rows, cols } = PS.tools.parseCsv(text), low = cols.map((c) => c.toLowerCase());
+    const find = (...n) => { for (const x of n) { const c = low.find((k) => k === x) || low.find((k) => k.includes(x)); if (c) return c; } return null; };
+    const K = { reach: find('reach', 'views', 'impressions'), likes: find('likes', 'reactions'), comments: find('comments'), saves: find('saves', 'saved'), shares: find('shares', 'reposts') }, when = find('publish time', 'created date', 'date', 'posted'), desc = find('description', 'caption', 'post title', 'title', 'message'), id = find('post id', 'permalink', 'post link', 'link');
+    if (!rows.length || (!K.likes && !K.reach)) throw new Error('No likes or reach column was found in that file.');
+    const num = (v) => { const n = parseFloat(String(v || '').replace(/[, ]/g, '')); return isFinite(n) ? n : undefined; }, norm = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().slice(0, 70);
+    let hit = 0, made = 0;
+    for (const r of rows) {
+      const res = Object.fromEntries(Object.entries(K).filter(([, c]) => c && num(r[c]) !== undefined).map(([k, c]) => [k, num(r[c])])); if (!Object.keys(res).length) continue;
+      const dt = when && r[when] ? new Date(r[when]) : null, date = dt && !isNaN(dt) ? iso(dt) : '', d = norm(r[desc]), ext = id ? String(r[id]) : '';
+      const all = live(), m = (ext && all.find((p) => p.ext === ext)) || (d.length > 12 && all.find((p) => Object.values(p.captions || {}).some((c) => norm(c).slice(0, 40) === d.slice(0, 40)))) || null;
+      if (m) { await ST.put('posts', { ...m, status: 'posted', date: date || m.date, results: { ...(m.results || {}), ...res }, ext }); hit++; } else if (d || date) { const first = String(r[desc] || '').trim().split('\n')[0].slice(0, 80); await ST.put('posts', { title: first || 'Post on ' + date, date, time: dt && !isNaN(dt) ? `${pad(dt.getHours())}:${pad(dt.getMinutes())}` : '', status: 'posted', pillar: guessPillar(r[desc]), platforms: ['instagram'], captions: { instagram: String(r[desc] || '') }, results: res, ext, imported: true }); made++; }
+    }
+    return { hit, made };
+  }
+  const guessPillar = (t) => { const s = String(t || '').toLowerCase(); return /builder|drywall|prewire|architect|designer/.test(s) ? 'trade' : /behind|framing|wiring|install|on site/.test(s) ? 'process' : /tip|how |did you know|question|guide/.test(s) ? 'education' : /showroom|event|team|hiring|holiday/.test(s) ? 'community' : /client|review|testimonial/.test(s) ? 'client' : 'showcase'; };
   const score = (r) => (r.likes || 0) + 2 * (r.comments || 0) + 3 * (r.saves || 0) + 3 * (r.shares || 0);
   function insights() {
     const done = live().filter((p) => p.results && Object.keys(p.results).length);
@@ -316,7 +373,9 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     }
 
     function drawResults() {
-      const I = insights();
+      const I = insights(), file = h('input', { type: 'file', accept: '.csv', hidden: true });
+      file.addEventListener('change', async () => { try { const x = await importResults(await file.files[0].text()); toast(`${x.hit} matched, ${x.made} older posts added`, 5000); again(); } catch (e) { toast(e.message, 6000); } });
+      area.append(h('div', { class: 'cap-tools' }, h('button', { class: 'btn', onclick: () => file.click() }, 'Import numbers from Meta (.csv)'), file, h('span', { class: 'hint' }, 'In Meta Business Suite: Insights, Content, Export.')));
       area.append(h('p', { class: 'hint' }, 'Type in the numbers from Instagram a week after posting. Saves and shares count most, because that is how posts reach new people.'));
       const posted = live().filter((p) => p.status === 'posted').sort((x, y) => byDate(y, x));
       if (!posted.length) { area.append(h('div', { class: 'empty' }, 'Mark a post as Posted and it shows up here.')); return; }
@@ -337,7 +396,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     const exportMenu = () => {
       const up = live().filter((p) => p.date >= iso(new Date()) && p.status !== 'posted').sort(byDate);
       const it = (ic, label, fn) => h('button', { html: icon(ic, 18) + `<span>${label}</span>`, onclick: async () => { A.closePopover(); if (!up.length) { toast('Nothing is scheduled yet.'); return; } if (await A.downloadBlob(...await fn())) toast('Saved'); } });
-      return h('div', {}, it('download', 'Everything coming up (.zip)', async () => [await exportRange(up), 'cht-content-plan.zip']), it('file', 'Schedule sheet (.csv)', async () => [new Blob([csv(postRows(up))], { type: 'text/csv' }), 'cht-schedule.csv']), it('calendar', 'Calendar reminders (.ics)', async () => [new Blob([ics(up)], { type: 'text/calendar' }), 'cht-posting-calendar.ics']));
+      return h('div', {}, it('download', 'Everything coming up (.zip)', async () => [await exportRange(up), 'cht-content-plan.zip']), it('file', 'Schedule sheet (.csv)', async () => [new Blob([csv(postRows(up))], { type: 'text/csv' }), 'cht-schedule.csv']), it('image', 'Photo shot list for the crew', async () => [new Blob([shotList(up)], { type: 'text/plain' }), 'cht-shot-list.txt']), it('calendar', 'Calendar reminders (.ics)', async () => [new Blob([ics(up)], { type: 'text/calendar' }), 'cht-posting-calendar.ics']));
     };
     refresh();
   };
@@ -353,7 +412,8 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     if (!up.length) return;
     const thumbs = new Map(((await PS.db.all('designs')) || []).map((d) => [d.id, d.thumb]));
     el.append(h('div', { class: 'section-head' }, h('h2', {}, 'Coming up'), h('div', { class: 'grow' }), h('button', { class: 'btn ghost', onclick: () => A.go('#planner') }, 'Open planner')), h('div', { class: 'up-row' }, up.map((p) => h('button', { class: 'up', onclick: () => (thumbs.has(p.designId) ? A.go('#design-' + p.designId) : editPost(p, () => A.route())) }, thumbs.get(p.designId) ? h('img', { src: thumbs.get(p.designId), alt: '' }) : h('span', { class: 'up-x', style: `background:${pillar(p.pillar).color}` }), h('span', {}, h('small', { class: p.date < today ? 'late' : '' }, p.date < today ? 'Was due ' + parse(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : p.date === today ? 'Today' : parse(p.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })), h('b', {}, p.title), h('small', {}, thumbs.has(p.designId) ? statusName(p.status) : 'Needs a design'))))));
+    const t0 = up.find((p) => p.date <= today && thumbs.has(p.designId)); if (t0) el.querySelector('.section-head').append(h('button', { class: 'btn primary', onclick: () => postNow(t0, () => A.route()) }, 'Post today’s now'));
   });
 
-  PS.planner = { editPost, build, autoPlan, openSlots, ics, csv, exportRange, IDEAS, insights };
+  PS.planner = { iso, addDays, postNow, importResults, shotList, editPost, build, autoPlan, openSlots, ics, csv, exportRange, IDEAS, insights };
 })();

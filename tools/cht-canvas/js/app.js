@@ -353,7 +353,7 @@
   }
 
   /* ================= Home ================= */
-  const HOOKS = { home: [], saved: [], open: [], more: [], card: [], download: [] };
+  const HOOKS = { home: [], saved: [], open: [], more: [], card: [], download: [], text: [] };
   const thumbCache = new Map();
   // Template cards borrow your own photos for their empty frames, so they look like finished posts.
   function samplePhotos() {
@@ -1539,6 +1539,7 @@
         tb(null, 'Uppercase', () => { setProp((x) => (x.uppercase = !x.uppercase)); renderToolbar(); }, { on: e.uppercase, label: 'aA' }),
         tb(alignIcon, 'Alignment', () => { const order = ['left', 'center', 'right']; setProp((x) => (x.align = order[(order.indexOf(x.align) + 1) % 3])); renderToolbar(); }),
         tb('spacing', 'Spacing', (ev, b) => openPopover(b, spacingPanel(e))),
+        ...HOOKS.text.map((fn) => fn(e, tb)),
         sep(),
       );
       bar.querySelector('.italic-btn span').style.cssText = 'font-style:italic;font-family:Georgia,serif;font-weight:700';
@@ -2487,7 +2488,7 @@
   // Shared with the other modules (post, planner, create, motion, bulk).
   PS.app = { S, $, $$, h, esc, clamp, icon, toast, modal, confirmModal, downloadBlob, safeName, timeAgo, go, route, createAndOpen, saveNow, scheduleSave, commit, commitSoon, renderAll, renderPanel, renderRail,
     renderPageStrip, gotoPage, applyZoom, stopEditing, openPopover, closePopover, byId, selectedEls, renderSelectionUI, addElements, renderMyDesigns, handleFiles, resetHistory, fillImage,
-    PANELS, VIEWS, NAV, HOOKS, RAIL, ICONS, allTemplates: () => allTemplates(), designFromTemplate, templateThumb, blankDesign, designFileBlob, slideCount, attachPageAccessors };
+    tb, setProp, PANELS, VIEWS, NAV, HOOKS, RAIL, ICONS, allTemplates: () => allTemplates(), designFromTemplate, templateThumb, blankDesign, designFileBlob, slideCount, attachPageAccessors };
 
   init();
 })();

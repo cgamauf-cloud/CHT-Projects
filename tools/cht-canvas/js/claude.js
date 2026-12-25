@@ -17,6 +17,18 @@
     { id: 'x', name: 'X', limit: 280, fold: 280, tags: [0, 2], words: [10, 45],
       rule: 'Post for X. Under 270 characters in total. One sharp thought. At most 2 hashtags.' },
   ];
+  // Written alongside a post but not a place it is posted.
+  PS.PLATFORMS.push(
+    { id: 'tiktok', name: 'TikTok and Shorts', limit: 2200, fold: 90, tags: [3, 5], words: [15, 60],
+      rule: 'Caption for a short vertical video on TikTok and YouTube Shorts. First line is a plain title under 60 characters that says what the viewer will see. Then one or two short sentences. 3 to 5 hashtags.' },
+    { id: 'reel', name: 'Reel script', extra: true, limit: 4000, fold: 4000, tags: [0, 0], words: [60, 220],
+      rule: 'A 20 to 30 second Reel script the team can film on a phone. Number 5 to 7 shots. For each: what to film, how long in seconds, the on screen words (6 words or fewer) and one line of voiceover. Start on the most beautiful finished moment. End on a quiet invitation. No hashtags.' },
+    { id: 'email', name: 'Email', extra: true, limit: 5000, fold: 5000, tags: [0, 0], words: [70, 160],
+      rule: 'A short email to past clients and partners. First line is "Subject: " and a subject under 45 characters, written like a person would. Second line is "Preview: " and one short line. Then 80 to 140 words, one story, one link placeholder written as (link). Sign off as the Chicagoland Home + Theatre team. No hashtags.' },
+    { id: 'blog', name: 'Blog outline', extra: true, limit: 8000, fold: 8000, tags: [0, 0], words: [120, 500],
+      rule: 'A blog post outline for the website. A title people would search for, a one sentence description under 155 characters, an opening paragraph, then 4 or 5 section headings with one or two sentences each, and three questions homeowners ask with short answers. No hashtags.' },
+  );
+  PS.SOCIAL = PS.PLATFORMS.filter((p) => !p.extra);
   PS.platform = (id) => PS.PLATFORMS.find((p) => p.id === id) || PS.PLATFORMS[0];
 
   const VOICE = `You write for Chicagoland Home + Theatre (CHT), a boutique luxury AV and smart home integration firm in Chicagoland (showroom: 3100 N Tripp Ave, Chicago). Tagline: "Where Design Meets Desire".
@@ -28,6 +40,12 @@ Rules you never break:
 - No emoji. No jargon up front.
 - Always write the name as "Chicagoland Home + Theatre".
 - Never invent facts. No made up client names, quotes, towns, prices, dates, awards, product models or results. If something is missing, write around it.`;
+
+  // What the team has taught the writer on the Tools page.
+  const voice = () => {
+    const f = PS.store ? PS.store.setting('facts', '') : '', ex = PS.store ? PS.store.setting('examples', '') : '';
+    return VOICE + (f ? `\n\nTrue facts about the company you may use when they fit:\n${f.slice(0, 6000)}` : '') + (ex ? `\n\nCaptions the team loves. Match their rhythm and warmth, never copy them:\n${ex.slice(0, 6000)}` : '');
+  };
 
   /* ---------------- Copy tools ---------------- */
   // Turn dashes into full stops, the way the CHT writing rule asks.
@@ -88,13 +106,13 @@ Rules you never break:
   async function ask(prompt, opts = {}) {
     const s = await sampler();
     if (!s) throw { code: 'offline' };
-    const r = await s(`${VOICE}\n\n${prompt}`, { cache: false, ...opts });
+    const r = await s(`${voice()}\n\n${prompt}`, { cache: false, ...opts });
     return { ...r, text: clean(r.text.trim()) };
   }
   async function askJson(prompt, opts = {}) {
     const s = await sampler();
     if (!s) throw { code: 'offline' };
-    return s.json(`${VOICE}\n\n${prompt}`, { cache: false, ...opts });
+    return s.json(`${voice()}\n\n${prompt}`, { cache: false, ...opts });
   }
 
   async function photoBlob(src, max = 900) {

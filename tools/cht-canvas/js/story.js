@@ -31,11 +31,11 @@
   // Margins and the area that is always visible for each shape of post.
   function frame(w, h) {
     const r = w / h;
-    if (r > 1.25) return { mode: 'wide', k: Math.min(w / 1200, h / 630), mx: Math.round(h * 0.11), top: Math.round(h * 0.11), bot: h - Math.round(h * 0.11) };
+    if (r > 1.25) return { mode: 'wide', ts: 1.12, k: Math.min(w / 1200, h / 630), mx: Math.round(h * 0.11), top: Math.round(h * 0.11), bot: h - Math.round(h * 0.11) };
     const k = w / 1080;
-    if (r < 0.65) return { mode: 'story', k, mx: 84 * k, top: 270 * k, bot: h - 390 * k };
-    if (r > 0.95) return { mode: 'square', k, mx: 84 * k, top: 88 * k, bot: h - 84 * k };
-    return { mode: 'portrait', k, mx: 96 * k, top: 135 * k, bot: h - 135 * k };
+    if (r < 0.65) return { mode: 'story', ts: 1.14, k: k * 1.16, mx: 84 * k, top: 270 * k, bot: h - 390 * k };
+    if (r > 0.95) return { mode: 'square', ts: 1.24, k, mx: 84 * k, top: 88 * k, bot: h - 84 * k };
+    return { mode: 'portrait', ts: 1.28, k, mx: 96 * k, top: 135 * k, bot: h - 135 * k };
   }
 
   // Largest size (down to 62%) at which the text fits the box.
@@ -76,11 +76,12 @@
       const p = sl[key] || {};
       return add(role, I(Math.round(x), Math.round(y), Math.round(pw), Math.round(ph), { src: p.src || null, placeholderColor: L.placeholder, ...(p.cropX != null ? { cropX: p.cropX } : {}), ...(p.cropY != null ? { cropY: p.cropY } : {}), ...(p.cropZoom ? { cropZoom: p.cropZoom } : {}), ...(p.filter || {}) }));
     };
-    const headOpts = (size, o = {}) => ({ ...L.head, fontSize: size * k, color: L.ink, ...o });
-    const kicker = (x, tw, o = {}) => (sl.kicker ? { e: T(sl.kicker, x, 0, tw, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(21 * k), letterSpacing: Math.round(3.4 * k * 10) / 10, uppercase: true, lineHeight: 1.3, color: L.soft, role: 'kicker', ...o }) } : null);
+    const ts = F.ts;
+    const headOpts = (size, o = {}) => ({ ...L.head, fontSize: size * k * ts, color: L.ink, ...o });
+    const kicker = (x, tw, o = {}) => (sl.kicker ? { e: T(sl.kicker, x, 0, tw, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(21 * k * ts), letterSpacing: Math.round(3.4 * k * 10) / 10, uppercase: true, lineHeight: 1.3, color: L.soft, role: 'kicker', ...o }) } : null);
     const ruleB = (x, o = {}) => (sl.kicker ? { gap: 20 * k, e: S('rect', x, 0, Math.round(64 * k), Math.max(2, Math.round(3 * k)), { fill: BLUE, role: 'rule', ...o }) } : null);
     const headline = (x, tw, maxH, size, o = {}) => (sl.headline ? { gap: (sl.kicker ? 26 : 0) * k, e: Object.assign(balance(fit(sl.headline, x, 0, tw, maxH, headOpts(size, o))), { role: 'headline' }) } : null);
-    const bodyB = (x, tw, o = {}) => (sl.body ? { gap: 24 * k, e: T(sl.body, x, 0, tw, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: Math.round(30 * k), lineHeight: 1.45, color: L.dark ? '#E9E6E1' : L.soft, role: 'body', ...o }) } : null);
+    const bodyB = (x, tw, o = {}) => (sl.body ? { gap: 24 * k, e: T(sl.body, x, 0, tw, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: Math.round(30 * k * ts), lineHeight: 1.45, color: L.dark ? '#E9E6E1' : L.soft, role: 'body', ...o }) } : null);
     const blocksFor = (x, tw, size, maxHead, o = {}) => {
       const bl = [kicker(x, tw, o), ruleB(x, o.align === 'center' ? { x: Math.round(x + tw / 2 - 32 * k) } : {}), headline(x, tw, maxHead, size, o), bodyB(x, tw, o)].filter(Boolean);
       for (const b of bl) if (b.e.type === 'text') PS.fitText(b.e);
@@ -114,14 +115,14 @@
         if (kind === 'pair') { const hw = (w - px - 8 * k) / 2; photo('photo', px, 0, hw, h); photo('photo2', px + hw + 8 * k, 0, hw, h, 'photo2'); } else photo('photo', px, 0, w - px, h);
       }
       const bl = blocksFor(F.mx, tw, L.hs * 0.74, h * 0.46);
-      for (const b of bl) if (b.e.role === 'body') { b.e.fontSize = Math.round(23 * k); PS.fitText(b.e); }
-      (sl.items || []).forEach((t, j) => { const e = T(t, F.mx, 0, tw, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: Math.round(24 * k), lineHeight: 1.4, color: L.ink, role: 'item' + j }); PS.fitText(e); bl.push({ gap: (j ? 12 : 22) * k, e }); });
+      for (const b of bl) if (b.e.role === 'body') { b.e.fontSize = Math.round(23 * k * ts); PS.fitText(b.e); }
+      (sl.items || []).forEach((t, j) => { const e = T(t, F.mx, 0, tw, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: Math.round(24 * k * ts), lineHeight: 1.4, color: L.ink, role: 'item' + j }); PS.fitText(e); bl.push({ gap: (j ? 12 : 22) * k, e }); });
       stack(bl, Math.max(F.top, (h - stackH(bl)) / 2));
       put(bl);
       if (i === 0) add('logo', I(F.mx, Math.round(h - F.top * 0.55 - 58 * k), Math.round(58 * k * 1.69), Math.round(58 * k), { src: L.dark ? 'brand:white' : 'brand:primary', placeholderColor: 'transparent' }));
     } else if (kind === 'cover' || kind === 'photo') {
       const cover = kind === 'cover';
-      const size = cover ? L.hs : L.capHead;
+      const size = (cover ? L.hs : L.capHead) * (sl.scale || 1);
       const bl = blocksFor(F.mx, cw, size, h * 0.26);
       const th = stackH(bl);
       if (L.bleed) {
@@ -151,10 +152,10 @@
       photo('photo2', x0, y0 + hh + gap, pw, hh, 'photo2');
       (sl.labels || []).slice(0, 2).forEach((t, j) => {
         if (!t) return;
-        const e = T(t, 0, 0, 400 * k, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(20 * k), letterSpacing: 3 * k, uppercase: true, lineHeight: 1.3, color: '#FFFFFF' });
+        const e = T(t, 0, 0, 400 * k, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(20 * k * ts), letterSpacing: 3 * k, uppercase: true, lineHeight: 1.3, color: '#FFFFFF' });
         const tw = Math.ceil(400 * k - PS.layoutText({ ...e, align: 'right' }).xs[0]);
         const ly = y0 + j * (hh + gap) + hh - 74 * k, lx = x0 + (L.bleed ? F.mx : 28 * k);
-        add('tag' + j, S('rect', Math.round(lx - 18 * k), Math.round(ly - 12 * k), Math.round(tw + 32 * k), Math.round(50 * k), { fill: 'rgba(11,11,12,0.78)' }));
+        add('tag' + j, S('rect', Math.round(lx - 18 * k), Math.round(ly - 12 * k), Math.round(tw + 32 * k), Math.round(26 * k * ts + 24 * k), { fill: 'rgba(11,11,12,0.78)' }));
         e.x = Math.round(lx); e.y = Math.round(ly); e.w = tw + 20 * k; PS.fitText(e);
         add('label' + j, e);
       });
@@ -176,8 +177,8 @@
       items.forEach((t, j) => {
         add('line' + j, S('rect', F.mx, Math.round(y), Math.round(cw), Math.max(1, Math.round(2 * k)), { fill: L.line }));
         const nx = F.mx, tx = F.mx + 84 * k;
-        const ne = T(String(j + 1), nx, 0, 60 * k, { ...L.head, fontSize: Math.round((L.id === 'gallery' ? 46 : 34) * k), color: L.dark ? BLUE : L.soft });
-        const te = fit(t, tx, 0, cw - 84 * k, step - 40 * k, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: 32 * k, lineHeight: 1.38, color: L.ink });
+        const ne = T(String(j + 1), nx, 0, 60 * k, { ...L.head, fontSize: Math.round((L.id === 'gallery' ? 46 : 34) * k * ts), color: L.dark ? BLUE : L.soft });
+        const te = fit(t, tx, 0, cw - 84 * k, step - 40 * k, { fontFamily: 'Open Sans', fontWeight: 400, fontSize: 32 * k * ts, lineHeight: 1.38, color: L.ink });
         PS.fitText(ne);
         te.y = Math.round(y + 30 * k); ne.y = Math.round(te.y + te.fontSize * 0.69 - ne.h / 2);
         add('n' + j, ne); add('item' + j, te);
@@ -209,7 +210,7 @@
 
     if (showNum) {
       const nw = 220 * k;
-      const e = T(`${pad(i + 1)} / ${pad(n)}`, w - F.mx - nw, numY, nw, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(20 * k), letterSpacing: 2 * k, lineHeight: 1.3, align: 'right', color: F.mode === 'wide' && !['statement', 'list'].includes(kind) ? '#FFFFFF' : L.num, ...(F.mode === 'wide' && kind !== 'statement' && kind !== 'list' ? { shadow: true } : {}) });
+      const e = T(`${pad(i + 1)} / ${pad(n)}`, w - F.mx - nw, numY, nw, { fontFamily: 'Montserrat', fontWeight: 600, fontSize: Math.round(20 * k * ts), letterSpacing: 2 * k, lineHeight: 1.3, align: 'right', color: F.mode === 'wide' && !['statement', 'list'].includes(kind) ? '#FFFFFF' : L.num, ...(F.mode === 'wide' && kind !== 'statement' && kind !== 'list' ? { shadow: true } : {}) });
       e.h = numH; PS.fitText(e);
       add('num', e);
     }

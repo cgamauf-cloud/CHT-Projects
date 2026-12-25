@@ -99,7 +99,7 @@
     drawLook();
     const mkAud = () => chipRow(AUD, (id) => st.audience === id, (id) => (st.audience = id));
     let aud = mkAud();
-    const plats = chipRow(PS.PLATFORMS.map((p) => [p.id, p.name]), (id) => st.platforms.has(id), (id) => (st.platforms.has(id) ? st.platforms.delete(id) : st.platforms.add(id)));
+    const plats = chipRow(PS.SOCIAL.map((p) => [p.id, p.name]), (id) => st.platforms.has(id), (id) => (st.platforms.has(id) ? st.platforms.delete(id) : st.platforms.add(id)));
     const note = h('p', { class: 'hint', style: 'margin:0' });
     const go = h('button', { class: 'btn primary big', html: icon('sparkle', 18) + 'Write and build it' });
     const plain = h('button', { class: 'btn big', html: icon('template', 18) + 'Build with starter copy' });

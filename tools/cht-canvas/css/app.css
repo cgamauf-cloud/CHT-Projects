@@ -534,3 +534,13 @@ textarea { font: inherit; color: inherit; }
   .mv-canvas { max-height: 44vh; }
   .editor-top { gap: 0; padding: 0 6px; } .editor-top .name-input, .editor-top .sep, #btn-home span, #btn-resize span { display: none; } .cal { min-width: 700px; } .section-head { flex-wrap: wrap; } .section-head .search { max-width: 100%; width: 100%; }
 }
+/* clips, campaign, writer */
+.clip-list { display: grid; gap: 8px; } .clip { display: flex; gap: 10px; border: 1px solid var(--line); padding: 10px; border-radius: 3px; } .clip-n { border: 0; background: #000; color: #fff; width: 26px; height: 26px; flex: none; } .clip-m { flex: 1; min-width: 0; display: grid; gap: 7px; } .clip-m b { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .clip-t { display: flex; gap: 10px; } .clip-t label { width: 92px; } .clip-a { display: grid; align-content: start; } .clip-a :disabled { opacity: .3; }
+.camp-status { margin-top: 16px; } .camp-row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 12px; border: 1px solid var(--line); margin-top: -1px; } .camp-row span { color: var(--muted); } .camp-row.done span { color: #1d7a3d; font-weight: 600; } .camp-status p { display: flex; align-items: center; gap: 12px; }
+.rewrite { width: 290px; } .rewrite .chips { gap: 6px; margin-bottom: 8px; } .rewrite .chip { padding: 5px 9px; } .rw { display: block; width: 100%; text-align: left; border: 1px solid var(--line); background: #fff; padding: 9px 11px; margin-top: 6px; line-height: 1.4; border-radius: 3px; } .rw:hover { border-color: var(--brand); }
+.reply { border: 1px solid var(--line); padding: 12px 14px; margin-top: 8px; display: flex; gap: 14px; align-items: flex-start; } .reply p { margin: 0; flex: 1; line-height: 1.5; }
+.tool-area .w-input + .w-input { margin-top: 8px; }
+
+.ctx-toolbar { overflow-x: auto; scrollbar-width: thin; } .ctx-toolbar > * { flex: none; } .ctx-toolbar > .grow { flex: 1 0 8px; }
+
+.pn h4 { margin: 14px 0 4px; font-size: 15px; } .pn-strip { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; min-height: 60px; } .pn-strip button { border: 1px solid var(--line); padding: 0; background: none; flex: none; } .pn-strip img { height: 150px; display: block; } .pn-cap { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); flex-wrap: wrap; } .pn-cap b { min-width: 130px; } a.btn { text-decoration: none; color: inherit; }
