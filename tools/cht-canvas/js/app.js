@@ -295,22 +295,35 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 700);
   }
+  const RESCUE = 'cht-canvas-rescue';
+  async function rescue() {
+    try {
+      const raw = localStorage.getItem(RESCUE); if (!raw) return;
+      const r = JSON.parse(raw), cur = await PS.db.get('designs', r.id);
+      if (cur && cur.updatedAt < r.updatedAt) { await PS.db.put('designs', r); if (PS.store) PS.store.designChanged(r); }
+      localStorage.removeItem(RESCUE);
+    } catch (e) { /* nothing to recover */ }
+  }
+  let saving = 0;
   async function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     const d = S.design;
     if (!d) return;
-    d.updatedAt = Date.now();
-    let thumb = null;
-    try { thumb = await PS.thumbnail(PS.pageDesign(d, 0), 440); } catch (err) { console.warn(err); }
+    d.updatedAt = PS.store ? PS.store.stamp(d.updatedAt) : Date.now();
+    // The work itself is written first, so leaving while the thumbnail is drawn loses nothing.
+    const put = (thumb) => PS.db.put('designs', { ...JSON.parse(JSON.stringify(d)), thumb });
+    saving++;
     try {
-      await PS.db.put('designs', { ...JSON.parse(JSON.stringify(d)), thumb });
-      if (S.design === d) setStatus('All changes saved');
+      await put(S.thumb || null);
+      let thumb = S.thumb || null;
+      try { thumb = await PS.thumbnail(PS.pageDesign(d, 0), 440); } catch (err) { console.warn(err); }
+      if (S.design === d) { S.thumb = thumb; await put(thumb); if (!saveTimer) setStatus('All changes saved'); }
       for (const fn of HOOKS.saved) fn(d, thumb);
     } catch (err) {
       console.error(err);
       setStatus('Save failed');
-      toast('Could not save — browser storage may be full or blocked.');
-    }
+      toast('Could not save. Browser storage may be full or blocked.');
+    } finally { saving--; }
   }
 
   /* ================= Routing ================= */
@@ -326,13 +339,13 @@
     const m = location.hash.match(/^#design-([a-z0-9]+)$/i);
     if (m) {
       if (S.design && S.design.id === m[1]) return;
-      if (S.design) { stopEditing(); if (saveTimer) await saveNow(); }
+      if (S.design) { stopEditing(); if (saveTimer) await saveNow(); const id = S.design.id; S.design = null; if (PS.store) await PS.store.editorClosed(id); }
       const d = await PS.db.get('designs', m[1]);
       if (d) { openEditor(d); return; }
       history.replaceState(null, '', location.pathname + location.search);
     }
     const view = VIEWS[location.hash.slice(1)];
-    if (S.design) { stopEditing(); if (saveTimer) await saveNow(); S.design = null; }
+    if (S.design) { stopEditing(); if (saveTimer) await saveNow(); const id = S.design.id; S.design = null; if (PS.store) await PS.store.editorClosed(id); }
     await showHome(view ? location.hash.slice(1) : '');
   }
   const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
@@ -435,14 +448,14 @@
         h('div', { class: 'actions' },
           h('button', { title: 'Duplicate', html: icon('copy', 16), onclick: async (ev) => {
             ev.stopPropagation();
-            const copy = { ...PS.clone(d), id: PS.uid(), name: d.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() };
+            const copy = { ...PS.clone(d), id: PS.uid(), name: d.name + ' (copy)', createdAt: Date.now(), updatedAt: Date.now() }; delete copy.post;
             await PS.db.put('designs', copy);
             renderMyDesigns();
           } }),
           h('button', { title: 'Delete', html: icon('trash', 16), onclick: async (ev) => {
             ev.stopPropagation();
             if (await confirmModal('Delete design?', `“${d.name}” will be permanently deleted.`, 'Delete', true)) {
-              await PS.db.del('designs', d.id); if (PS.store) PS.store.designDeleted(d.id);
+              await PS.db.del('designs', d.id); if (PS.store) PS.store.designDeleted(d.id, d.updatedAt);
               renderMyDesigns();
             }
           } })));
@@ -516,6 +529,7 @@
   const overlay = () => $('#overlay');
 
   function openEditor(d) {
+    S.thumb = d.thumb || null;
     delete d.thumb;
     S.cropId = null;
     PS.normalizeDesign(d);
@@ -1121,6 +1135,8 @@
       updateElDom(div, e);
       size();
       renderOverlay();
+      setStatus('Saving…');
+      commitSoon();
     });
     ta.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') { ev.preventDefault(); stopEditing(); }
@@ -2188,7 +2204,7 @@
       const data = JSON.parse(await file.text());
       if (!data || !data.design || !(Array.isArray(data.design.elements) || Array.isArray(data.design.pages))) throw new Error('Not a CHT Canvas design file');
       for (const u of data.uploads || []) { if (!PS.uploads.has(u.id)) { await PS.db.put('uploads', u); PS.uploads.set(u.id, u); } }
-      const d = { ...data.design, id: PS.uid(), createdAt: Date.now(), updatedAt: Date.now() };
+      const d = { ...data.design, id: PS.uid(), createdAt: Date.now(), updatedAt: Date.now() }; delete d.post;
       PS.normalizeDesign(d);
       await createAndOpen(d);
       toast('Imported “' + d.name + '”');
@@ -2213,7 +2229,7 @@
       item('copy', 'Make a copy', async () => {
         stopEditing();
         await saveNow();
-        const copy = { ...PS.clone(S.design), id: PS.uid(), name: S.design.name + ' (copy)', createdAt: Date.now() };
+        const copy = { ...PS.clone(S.design), id: PS.uid(), name: S.design.name + ' (copy)', createdAt: Date.now() }; delete copy.post;
         PS.normalizeDesign(copy);
         await createAndOpen(copy);
         toast('Opened a copy');
@@ -2225,10 +2241,10 @@
       h('div', { class: 'msep' }),
       item('trash', 'Delete design', async () => {
         if (!(await confirmModal('Delete design?', `“${S.design.name}” will be permanently deleted.`, 'Delete', true))) return;
-        const id = S.design.id;
+        const id = S.design.id, prev = S.design.updatedAt;
         clearTimeout(saveTimer); saveTimer = null;
         S.design = null;
-        await PS.db.del('designs', id); if (PS.store) PS.store.designDeleted(id);
+        await PS.db.del('designs', id); if (PS.store) PS.store.designDeleted(id, prev);
         go('');
       }),
     );
@@ -2262,7 +2278,7 @@
       stopEditing();
       await saveNow();
       const copy = PS.clone(S.design);
-      copy.id = PS.uid();
+      copy.id = PS.uid(); delete copy.post;
       copy.name = `${S.design.name} – ${PS.formatOf(w, hh) ? PS.formatLabel(w, hh) : w + '×' + hh}`;
       copy.createdAt = Date.now();
       PS.resizeDesign(copy, w, hh);
@@ -2464,7 +2480,20 @@
       if (S.clipboard) { ev.preventDefault(); pasteClipboard(); }
     });
     window.addEventListener('resize', () => { if (S.design && S.fit) applyZoom(); closePopover(); });
-    window.addEventListener('beforeunload', () => { if (saveTimer) saveNow(); });
+    // Leaving the page: write at once, without waiting for a new thumbnail.
+    const leaving = () => {
+      if (!S.design) return;
+      const typing = S.editingId; if (typing) stopEditing(false);
+      clearTimeout(commitTimer); commit();
+      if (!saveTimer && !saving) return;
+      clearTimeout(saveTimer); saveTimer = null;
+      const d = S.design; d.updatedAt = PS.store ? PS.store.stamp(d.updatedAt) : Date.now();
+      const rec = { ...JSON.parse(JSON.stringify(d)), thumb: S.thumb || null };
+      // Database writes can be dropped while a page closes. This one is instant and is picked up on the next open.
+      try { localStorage.setItem(RESCUE, JSON.stringify(rec)); } catch (e) { /* blocked or full: the database write below is the fallback */ }
+      PS.db.put('designs', rec); setStatus('All changes saved');
+    };
+    window.addEventListener('beforeunload', leaving); window.addEventListener('pagehide', leaving);
 
     // Home
     $('#home-custom').addEventListener('click', async () => { const r = await customSizeModal(); if (r) createAndOpen(blankDesign(r.w, r.h)); });
@@ -2480,6 +2509,7 @@
     await PS.loadFonts();
     PS.clearTextCache();
     try { await PS.loadUploads(); } catch (err) { console.warn(err); }
+    await rescue();
     bindChrome();
     window.addEventListener('hashchange', route);
     $('#boot').remove();

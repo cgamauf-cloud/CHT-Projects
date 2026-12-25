@@ -242,7 +242,11 @@
       const labels = ['label0', 'label1'].map(text);
       if (labels.some(Boolean)) sl.labels = labels;
       if (pg.slide.note) sl.note = pg.slide.note;
-      const extras = pg.elements.filter((e) => !e.role);
+      // Moved callout dots keep their place, measured against the photo they point at.
+      const ph = by('photo'), dots = els.filter((e) => /^dot\d/.test(e.role || '')).sort((a, b) => a.role.localeCompare(b.role));
+      if (dots.length && ph) sl.spots = dots.map((e) => [(e.x + e.w / 2 - ph.x) / ph.w, (e.y + e.h / 2 - ph.y) / ph.h]);
+      // A second element with the same part is one you duplicated, so it is yours to keep.
+      const taken = new Set(), extras = pg.elements.filter((e) => { if (!e.role) return true; if (taken.has(e.role)) return true; taken.add(e.role); return false; });
       return { sl, extras };
     }
     // A slide that was not made by the engine: biggest type is the headline, small caps the kicker, the rest is body.
@@ -285,5 +289,12 @@
   }
 
   PS.LOOKS = LOOKS;
-  PS.story = { render, extract, relayout, renumber, toDesign, lookOf, FURNITURE, frame };
+  // True when a slide still sits exactly where the engine put it, so laying it out again loses nothing.
+  function untouched(d, i) {
+    if (!d.pages[i].slide || !lookOf(d)) return false;
+    const a = d.pages[i].elements, b = relayout(d)[i].elements;
+    return a.length === b.length && b.every((e) => a.some((x) => x.role === e.role && x.type === e.type && ['x', 'y', 'w'].every((k) => Math.abs(x[k] - e[k]) <= 2) && (x.fontSize || 0) === (e.fontSize || 0) && x.color === e.color));
+  }
+
+  PS.story = { untouched, render, extract, relayout, renumber, toDesign, lookOf, FURNITURE, frame };
 })();

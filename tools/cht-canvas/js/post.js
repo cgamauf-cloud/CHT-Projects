@@ -4,7 +4,7 @@
   const PS = window.PS, A = PS.app, { S, h, icon, toast } = A;
 
   /* ---------------- The planner entry that belongs to a design ---------------- */
-  const postOf = (d) => PS.store.list('posts').find((p) => p.designId === d.id) || (d.post && PS.store.get('posts', d.post)) || null;
+  const postOf = (d) => PS.store.list('posts').find((p) => p.designId === d.id) || [d.post && PS.store.get('posts', d.post)].find((p) => p && (!p.designId || p.designId === d.id)) || null;
   async function ensurePost(d) {
     const p = postOf(d);
     if (p) return p;
@@ -21,6 +21,40 @@
       ta.remove(); toast(ok ? msg : 'Copying is blocked here. Select the text and copy it.'); return ok;
     }
   };
+
+  /* ---------------- Cover options ---------------- */
+  // Four first slides to choose from, drawn on the real cover, each opening the story a different way.
+  const covers = new Map();
+  function coverIdeas(d) {
+    const out = h('div', { class: 'cover-grid' }), b = h('button', { class: 'btn', html: icon('sparkle', 16) + 'Try other covers' });
+    const base = PS.story.extract(d)[0].sl, look = PS.story.lookOf(d);
+    const photos = [...new Set(d.pages.flatMap((pg) => pg.elements).filter((e) => e.type === 'image' && e.src && /^photo/.test(e.role || '')).map((e) => e.src))];
+    const page = (c) => PS.story.render(d.pages.map((_, i) => (i ? { kind: 'photo' } : { ...base, kicker: c.kicker || undefined, headline: c.headline, ...(c.photo && c.photo !== (base.photo || {}).src ? { photo: { src: c.photo } } : {}) })), { look, w: d.width, h: d.height })[0];
+    const draw = (l) => {
+      out.innerHTML = '';
+      for (const c of l) {
+        const pg = page(c), img = h('img', { alt: c.headline }); PS.thumbnail({ width: d.width, height: d.height, background: pg.background, elements: PS.prepareElements(pg.elements) }, 260).then((u) => (img.src = u));
+        out.append(h('button', { title: c.why || c.headline, onclick: () => {
+          const extra = PS.story.extract(d)[0].extras; A.stopEditing();
+          d.pages[0] = { id: d.pages[0].id, slide: pg.slide, background: pg.background, elements: [...PS.prepareElements(pg.elements), ...extra] }; S.page = 0; S.sel = [];
+          A.renderAll(); A.commit(); A.renderPageStrip(); toast('Cover changed. Undo brings the old one back.');
+        } }, img, h('small', {}, c.why || '')));
+      }
+    };
+    b.addEventListener('click', async () => {
+      if (!(await PS.ai.sampler())) { toast('This works when the page is open inside Claude.', 5000); return; }
+      b.disabled = true; b.textContent = 'Thinking of openings…';
+      try {
+        const lim = await PS.ai.limits(), imgs = lim.images ? (await Promise.all(photos.slice(0, Math.min(6, lim.images.maxCount)).map((x) => PS.ai.photoBlob(x, 700)))) : [], use = imgs.map((x, i) => (x ? photos[i] : null)).filter(Boolean);
+        const j = await PS.ai.askJson(`Write four different covers for this carousel. The cover decides whether anyone swipes.\n${PS.ai.designText(d)}\n\nOpen each a different way: a feeling, a question, a surprising truth, and a scene. Every one must be true to the slides. Headline 3 to 9 words, sentence case. Kicker 1 to 3 words.${use.length > 1 ? ` The ${use.length} photos in the post are attached in order. Choose the best one for each cover by number and use at least two different photos.` : ''}\nReply with only a JSON array of 4 objects: {"kicker": "", "headline": "", "photo": 1, "why": "the approach in 1 to 3 words"}`, use.length > 1 ? { images: imgs.filter(Boolean) } : {});
+        const l = (Array.isArray(j) ? j : []).filter((x) => x && x.headline).slice(0, 4).map((x) => ({ kicker: PS.copy.clean(String(x.kicker || '')).slice(0, 40), headline: PS.copy.clean(String(x.headline)).slice(0, 110), photo: use[Number(x.photo) - 1] || null, why: PS.copy.clean(String(x.why || '')).slice(0, 30) }));
+        if (!l.length) throw new Error('No covers came back. Try again.'); covers.set(d.id, l); draw(l);
+      } catch (e) { toast(PS.ai.why(e), 5000); }
+      b.disabled = false; b.innerHTML = icon('sparkle', 16) + 'Try other covers';
+    });
+    if (covers.has(d.id)) draw(covers.get(d.id));
+    return h('div', {}, h('h4', {}, 'Cover'), h('p', { class: 'hint' }, 'Most people only see the first slide. Compare a few before you post.'), b, out);
+  }
 
   /* ---------------- Look panel ---------------- */
   A.PANELS.look = (p) => {
@@ -40,6 +74,7 @@
       p.append(h('button', { class: 'look-card' + (cur === L.id ? ' on' : ''), 'aria-pressed': String(cur === L.id), onclick: () => apply({ look: L.id }, `${L.name} look applied`) }, img, h('span', {}, h('b', {}, L.name), h('small', {}, L.note))));
     }
     if (cur) {
+      if (d.pages[0].slide && d.pages[0].slide.kind === 'cover') p.append(coverIdeas(d));
       p.append(h('h4', {}, 'Refit to another size'), h('p', { class: 'hint' }, 'Lays the slides out again for the new shape instead of stretching them.'));
       const row = h('div', { class: 'chips' });
       for (const id of ['ig_portrait', 'ig_post', 'story', 'fb_post', 'li_post', 'pin', 'gbp']) { const f = PS.formatById(id); row.append(h('button', { class: 'chip' + (f.w === d.width && f.h === d.height ? ' on' : ''), onclick: () => apply({ w: f.w, h: f.h }, `Refitted to ${f.name}`) }, f.name)); }
@@ -65,7 +100,7 @@
   A.PANELS.write = (p) => {
     const d = S.design;
     let post = postOf(d) || { captions: {}, platforms: ['instagram', 'facebook'], alt: [], status: '', date: '', time: '' };
-    const save = async (patch) => { const base = await ensurePost(d); post = await PS.store.put('posts', { ...base, ...patch }); return post; };
+    const save = async (patch) => { const base = await ensurePost(d); post = await PS.store.patch('posts', base.id, patch); return post; };
     p.append(h('h3', {}, 'Post'));
 
     // plan
@@ -96,7 +131,7 @@
         for (const i of PS.copy.lint(ta.value, P.id)) notes.append(h('div', { class: 'note ' + i.level }, h('span', {}, i.msg), i.fix ? h('button', { class: 'linkbtn', onclick: () => { ta.value = PS.copy.clean(ta.value); change(); } }, 'Fix') : null));
       };
       let t = null;
-      const change = () => { check(); clearTimeout(t); const v = ta.value, id = P.id; t = setTimeout(() => save({ captions: { ...post.captions, [id]: v } }).then(drawTabs), 500); };
+      const change = () => { check(); clearTimeout(t); const v = ta.value, id = P.id; t = setTimeout(() => save({ captions: { [id]: v } }).then(drawTabs), 500); };
       ta.addEventListener('input', change);
       check();
       const insert = (x) => { const a = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, a) + x + ta.value.slice(ta.selectionEnd ?? a); change(); };
@@ -109,7 +144,7 @@
         try {
           const others = PS.PLATFORMS.filter((x) => x.id !== P.id && post.captions && post.captions[x.id]).map((x) => post.captions[x.id])[0];
           const r = await PS.ai.ask(`Write one caption.\nRule for this platform: ${P.rule}\n\nWhat the slides say:\n${PS.ai.designText(d) || '(photos only)'}\n${post.brief ? `\nBackground from the team: ${post.brief}` : ''}${others ? `\n\nThe same post on another platform, for facts only. Write this one fresh:\n${others}` : ''}${before ? `\n\nCurrent draft:\n${before}` : ''}${ask.value.trim() ? `\n\nThe team asks: ${ask.value.trim()}` : ''}\n\nReply with the caption only.`, { onText: ({ text }) => { ta.value = PS.copy.clean(text); ta.scrollTop = 1e6; } });
-          ta.value = r.text; await save({ captions: { ...post.captions, [P.id]: r.text } }); drawTabs(); drawArea();
+          ta.value = r.text; await save({ captions: { [P.id]: r.text } }); drawTabs(); drawArea();
         } catch (e) { ta.value = before; toast(e.code === 'offline' ? 'Writing with Claude works when this page is open inside Claude.' : PS.ai.why(e), 6000); write.disabled = false; write.innerHTML = icon('sparkle', 16) + 'Write it'; }
       });
       area.append(ask, h('div', { class: 'cap-tools' }, write,

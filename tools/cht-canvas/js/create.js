@@ -62,6 +62,7 @@
   /** Save a design plus its planner entry, and open it. */
   async function savePost(r, { format = 'ig_portrait', audience, platforms, brief, open = true, post = {} } = {}) {
     const f = PS.formatById(format) || PS.formatById('ig_portrait');
+    await PS.loadFonts();
     const d = PS.story.toDesign(r.slides, { look: r.look, w: f.w, h: f.h, name: r.name });
     const R = r.recipe && PS.recipeById(r.recipe);
     const p = await PS.store.put('posts', { status: 'draft', title: r.name, pillar: (R && R.pillar) || 'showcase', recipe: r.recipe || '', audience, platforms: platforms || ['instagram', 'facebook'], captions: r.captions || {}, alt: r.alt || [], brief, date: '', time: '', ...post, designId: d.id });

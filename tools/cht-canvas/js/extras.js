@@ -45,12 +45,13 @@
     play.addEventListener('click', async () => { if (playing) { playing.on = false; return; } const me = (playing = { on: true }); play.textContent = 'Stop'; const Y = await layers(), t0 = performance.now(); const tick = () => { const t = (performance.now() - t0) / 1000; if (!me.on || t > total() || !canvas.isConnected) { playing = null; play.textContent = 'Play'; still(); return; } paint(t, Y); bar.firstChild.style.width = t / total() * 100 + '%'; requestAnimationFrame(tick); }; tick(); });
     go.addEventListener('click', async () => {
       if (playing) { playing.on = false; await new Promise((r) => setTimeout(r, 100)); }
-      busy = true; go.hidden = play.hidden = true; stop.hidden = false; ctl = new AbortController(); info.textContent = 'Recording. Keep this tab in front until it finishes.';
+      busy = true; lock(true); go.hidden = play.hidden = true; stop.hidden = false; ctl = new AbortController(); info.textContent = 'Recording. Keep this tab in front until it finishes.';
       try { const Y = await layers(), blob = await PS.motion.record(canvas, { total: total() }, { draw: (x, t) => paint(t, Y), signal: ctl.signal, onProgress: (x) => (bar.firstChild.style.width = x * 100 + '%') }); info.textContent = !blob ? 'Stopped.' : (await A.downloadBlob(blob, `${A.safeName(title.value || 'before-after')}.${blob.type.includes('mp4') ? 'mp4' : 'webm'}`)) ? 'Saved.' : 'Not saved.'; } catch (e) { console.error(e); info.textContent = 'Could not record: ' + e.message; }
-      busy = false; go.hidden = play.hidden = false; stop.hidden = true;
+      busy = false; lock(false); go.hidden = play.hidden = false; stop.hidden = true;
     });
     for (const i of [title, end]) i.addEventListener('change', () => { L = null; still(); });
     const f = (l, x) => h('label', {}, l, x);
+    const lock = (on) => { for (const x of root.querySelectorAll('.m-fields > :not(.cap-tools)')) x.inert = on; };
     root.append(h('p', {}, 'Two photos of the same spot become a short video. The finished room sweeps in over the old one.'), h('div', { class: 'mv' }, h('div', {}, canvas, bar), h('div', { class: 'm-fields' }, h('div', { class: 'ba-row' }, s1, s2), h('div', { class: 'three' }, sl('Before: zoom', 'zoom', 1, 2, 0.01), sl('Left and right', 'dx', -50, 50, 0.5), sl('Up and down', 'dy', -50, 50, 0.5)), f('Words when the room appears', title), f('Closing line', end), size, dir, pace, info, h('div', { class: 'cap-tools' }, play, go, stop))));
     still();
   }
@@ -109,8 +110,8 @@
       const names = [...new Set(((await PS.db.all('designs')) || []).map(folderOf).filter(Boolean))].sort(), inp = h('input', { class: 'w-input', value: folderOf(d), list: 'folder-names', placeholder: 'For example: Lake Forest lower level', 'aria-label': 'Project name' });
       const r = await A.modal({ title: 'Put in a project', body: h('div', { class: 'm-fields' }, inp, h('datalist', { id: 'folder-names' }, names.map((n) => h('option', { value: n }))), h('p', { class: 'hint' }, 'Projects show as filters above your designs. Leave it empty to take it out.')), actions: [{ label: 'Cancel', value: null }, { label: 'Save', value: 'ok', primary: true, enter: true }] });
       if (r !== 'ok') return;
-      const cur = await PS.db.get('designs', d.id), name = inp.value.trim(); cur.folder = name; cur.updatedAt = Date.now(); await PS.db.put('designs', cur); ST.designChanged(cur);
-      const p = d.post && ST.get('posts', d.post); if (p) await ST.put('posts', { ...p, campaign: name });
+      const cur = await PS.db.get('designs', d.id), name = inp.value.trim(); cur.folder = name; cur.updatedAt = ST.stamp(cur.updatedAt); await PS.db.put('designs', cur); ST.designChanged(cur);
+      const p = d.post && ST.get('posts', d.post); if (p) await ST.patch('posts', p.id, { campaign: name });
       A.renderMyDesigns();
     } });
     card.querySelector('.actions').prepend(b);

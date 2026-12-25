@@ -10,7 +10,7 @@ Write two documents for each post, with the same made up id style (letters and d
 {
   "id": "auto20270104a",
   "name": "Before the walls close",
-  "updatedAt": 1798761600000,
+  "updatedAt": 1767225600000,
   "post": "autopost20270104a",
   "story": {
     "look": "studio",
@@ -40,14 +40,14 @@ Write two documents for each post, with the same made up id style (letters and d
   "platforms": ["linkedin", "instagram"],
   "captions": { "linkedin": "…", "instagram": "…" },
   "alt": ["…"],
-  "updatedAt": 1798761600000
+  "updatedAt": 1767225600000
 }
 ```
 
 - `look`: `cinema`, `gallery` or `studio`. `format`: `ig_portrait`, `ig_post` (square), `story` and the other ids in `PS.FORMATS`.
 - `kind`: `cover`, `photo`, `split`, `pair`, `statement`, `quote`, `list`, `plan`, `close`.
 - `pillar`: an id from `PS.PILLARS` in `js/recipes.js`.
-- `updatedAt` is the time in milliseconds. The newest copy wins, so never reuse an id that is already there.
+- `updatedAt` is the time of writing in milliseconds. Use the real current time (the number above is only an example), never a future one. The newest copy wins, so never reuse an id that is already there.
 - Leave photo slides without a photo. Review points out the empty spaces and the person fills them from the library.
 - Copy follows the house rules: no dashes, no emoji, no hard selling, no specs in the first line, always "Chicagoland Home + Theatre".
 

@@ -553,3 +553,6 @@ textarea { font: inherit; color: inherit; }
 @media (max-width: 760px) { .rq-b, .rv { grid-template-columns: 1fr; } .rq-s { height: 330px; } .three { grid-template-columns: 1fr; } }
 
 .rq .m-fields { display: grid; gap: 14px; align-content: start; } .m-fields label .w-input, .m-fields label textarea { font-weight: 400; } .rq .btn.primary { justify-content: center; padding: 12px; }
+
+.cover-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .cover-grid button { border: 1px solid var(--line); background: #fff; padding: 0 0 6px; text-align: left; } .cover-grid button:hover { border-color: var(--brand); } .cover-grid img { width: 100%; display: block; min-height: 90px; background: #eee; } .cover-grid small { padding: 6px 8px 0; display: block; color: var(--muted); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, .card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }

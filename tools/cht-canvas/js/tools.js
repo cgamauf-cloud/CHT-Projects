@@ -156,7 +156,7 @@
         if (j.app !== 'cht-canvas-backup') throw new Error('This is not a CHT Canvas backup.');
         if (!(await A.confirmModal('Restore this backup?', `It holds ${(j.designs || []).length} designs, ${(j.uploads || []).length} photos and ${(j.posts || []).length} planned posts. Anything newer that you already have is kept.`, 'Restore'))) return;
         for (const u of j.uploads || []) if (!PS.uploads.has(u.id)) { await PS.db.put('uploads', u); PS.uploads.set(u.id, u); ST.pushPhoto(u.id); }
-        for (const d of j.designs || []) { const m = await PS.db.get('designs', d.id); if (!m || m.updatedAt < d.updatedAt) { await PS.db.put('designs', d); ST.designChanged(d); } }
+        for (const d of j.designs || []) { const m = await PS.db.get('designs', d.id); if (!m || m.updatedAt < d.updatedAt) { const n = { ...d, updatedAt: ST.stamp(d.updatedAt) }; await PS.db.put('designs', n); ST.designChanged(n); } }
         for (const t of j.templates || []) await PS.db.put('templates', t);
         for (const c of ['posts', 'settings']) for (const p of j[c] || []) { const m = ST.get(c, p.id); if (!m || (m.updatedAt || 0) < (p.updatedAt || 0)) await ST.put(c, p); }
         toast('Restored', 3000);

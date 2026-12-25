@@ -16,7 +16,7 @@ Chicagoland Home + Theatre's studio for social content: write, design, check, pl
 
 **Tools**
 - One project, a month of posts
-- Reel from phone clips (titles, words on clips, clip sound, music)
+- Reel from phone clips (titles, words on clips, clip sound, a voice memo, music)
 - Before and after video
 - Reviews into posts
 - Posts from a sheet
@@ -27,7 +27,7 @@ Chicagoland Home + Theatre's studio for social content: write, design, check, pl
 - Hashtags and calls to action
 - Backup and restore
 
-In the editor, the **Look**, **Post** and **Check** panels hold the look switcher, captions for every platform, previews, video recording, and the brand and copy checks. Select any text for **Rewrite**.
+In the editor, the **Look**, **Post** and **Check** panels hold the look switcher, cover options, captions for every platform, previews, video recording, and the brand and copy checks. Select any text for **Rewrite**.
 
 ## Files
 

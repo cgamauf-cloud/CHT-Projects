@@ -94,7 +94,10 @@
     if (!r) return;
     if (r === 'del') { if (await A.confirmModal('Remove this post?', design ? 'It leaves the planner. The design stays in Your designs.' : 'It leaves the planner.', 'Remove', true)) { await ST.del('posts', p.id); done(); } return; }
     const results2 = results ? Object.fromEntries(Object.entries(res).filter(([, i]) => i.value !== '').map(([k, i]) => [k, +i.value])) : p.results;
-    const rec = await ST.put('posts', { ...p, title: F.title.value.trim() || 'Untitled post', date: F.date.value, time: F.time.value || (F.date.value ? '11:00' : ''), status: F.status.value, pillar: F.pillar.value, recipe: F.recipe.value, notes: F.notes.value.trim(), platforms: [...plats], ...(results2 ? { results: results2 } : {}) });
+    const form = { title: F.title.value.trim() || 'Untitled post', date: F.date.value, time: F.time.value || (F.date.value ? '11:00' : ''), status: F.status.value, pillar: F.pillar.value, recipe: F.recipe.value, notes: F.notes.value.trim(), platforms: [...plats], ...(results2 ? { results: results2 } : {}) };
+    // An existing post only gets the fields that were really changed here.
+    const was = { ...p, notes: p.notes || p.brief || '', recipe: p.recipe || '' }, fresh = p.id && ST.get('posts', p.id);
+    const rec = fresh ? await ST.patch('posts', p.id, Object.fromEntries(Object.entries(form).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k] ?? (k === 'results' ? {} : ''))))) : await ST.put('posts', { ...p, ...form });
     if (r === 'now') { await postNow(rec, done); return; }
     if (r === 'open') {
       if (design) { A.go('#design-' + design.id); return; }
@@ -247,6 +250,8 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
   }
 
   /* ---------------- Results ---------------- */
+  // One post on two platforms has two rows of numbers. They are kept apart and added up.
+  const total = (sources) => { const t = {}; for (const r of Object.values(sources)) for (const [k, v] of Object.entries(r)) t[k] = (t[k] || 0) + v; return t; };
   // Reads the content export from Meta Business Suite (and similar sheets) and matches rows to planned posts.
   async function importResults(text) {
     const { rows, cols } = PS.tools.parseCsv(text), low = cols.map((c) => c.toLowerCase());
@@ -257,22 +262,24 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     let hit = 0, made = 0;
     for (const r of rows) {
       const res = Object.fromEntries(Object.entries(K).filter(([, c]) => c && num(r[c]) !== undefined).map(([k, c]) => [k, num(r[c])])); if (!Object.keys(res).length) continue;
-      const dt = when && r[when] ? new Date(r[when]) : null, date = dt && !isNaN(dt) ? iso(dt) : '', d = norm(r[desc]), ext = id ? String(r[id]) : '';
-      const all = live(), m = (ext && all.find((p) => p.ext === ext)) || (d.length > 12 && all.find((p) => Object.values(p.captions || {}).some((c) => norm(c).slice(0, 40) === d.slice(0, 40)))) || null;
-      if (m) { await ST.put('posts', { ...m, status: 'posted', date: date || m.date, results: { ...(m.results || {}), ...res }, ext }); hit++; } else if (d || date) { const first = String(r[desc] || '').trim().split('\n')[0].slice(0, 80); await ST.put('posts', { title: first || 'Post on ' + date, date, time: dt && !isNaN(dt) ? `${pad(dt.getHours())}:${pad(dt.getMinutes())}` : '', status: 'posted', pillar: guessPillar(r[desc]), platforms: ['instagram'], captions: { instagram: String(r[desc] || '') }, results: res, ext, imported: true }); made++; }
+      const raw = when ? String(r[when] || '').trim() : '', dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw), dt = raw ? new Date(dayOnly ? raw + 'T12:00' : raw) : null, date = dt && !isNaN(dt) ? iso(dt) : '', d = norm(r[desc]), ext = id ? String(r[id]) : '';
+      const all = live(), key = (ext || [date, d.slice(0, 30)].join(' ')).replace(/[.\/]/g, '_'), m = all.find((p) => (p.sources || {})[key] || (ext && p.ext === ext)) || (d.length > 12 && all.find((p) => Object.values(p.captions || {}).some((c) => norm(c).slice(0, 40) === d.slice(0, 40)))) || null;
+      if (m) { const sources = { ...(m.sources || {}), [key]: res }; await ST.patch('posts', m.id, { status: 'posted', date: m.date && m.status === 'posted' ? m.date : date || m.date, results: total(sources), sources, ...(m.ext ? {} : { ext }) }); hit++; } else if (d || date) { const first = String(r[desc] || '').trim().split('\n')[0].slice(0, 80); await ST.put('posts', { title: first || 'Post on ' + date, date, time: dt && !isNaN(dt) && !dayOnly ? `${pad(dt.getHours())}:${pad(dt.getMinutes())}` : '', status: 'posted', pillar: guessPillar(r[desc]), platforms: ['instagram'], captions: { instagram: String(r[desc] || '') }, results: res, sources: { [key]: res }, ext, imported: true }); made++; }
     }
     return { hit, made };
   }
   const guessPillar = (t) => { const s = String(t || '').toLowerCase(); return /builder|drywall|prewire|architect|designer/.test(s) ? 'trade' : /behind|framing|wiring|install|on site/.test(s) ? 'process' : /tip|how |did you know|question|guide/.test(s) ? 'education' : /showroom|event|team|hiring|holiday/.test(s) ? 'community' : /client|review|testimonial/.test(s) ? 'client' : 'showcase'; };
   const score = (r) => (r.likes || 0) + 2 * (r.comments || 0) + 3 * (r.saves || 0) + 3 * (r.shares || 0);
   function insights() {
-    const done = live().filter((p) => p.results && Object.keys(p.results).length);
-    const group = (fn) => { const g = {}; for (const p of done) { const k = fn(p); if (!k) continue; (g[k] ??= []).push(p.results.reach ? score(p.results) / p.results.reach * 1000 : score(p.results)); } return Object.entries(g).map(([k, v]) => ({ k, n: v.length, avg: v.reduce((a, b) => a + b, 0) / v.length })).sort((a, b) => b.avg - a.avg); };
+    // Compare like with like: engagement per 1,000 reached when most posts have reach, plain totals when they do not.
+    const any = live().filter((p) => p.results && Object.keys(p.results).length), withReach = any.filter((p) => p.results.reach > 0), rate = withReach.length >= any.length / 2, done = rate ? withReach : any;
+    const group = (fn) => { const g = {}; for (const p of done) { const k = fn(p); if (!k) continue; (g[k] ??= []).push(rate ? score(p.results) / p.results.reach * 1000 : score(p.results)); } return Object.entries(g).map(([k, v]) => ({ k, n: v.length, avg: v.reduce((a, b) => a + b, 0) / v.length })).sort((a, b) => b.avg - a.avg); };
     const themes = group((p) => pillar(p.pillar).name), types = group((p) => p.recipe && PS.recipeById(p.recipe) && PS.recipeById(p.recipe).name), days = group((p) => p.date && DAYS[parse(p.date).getDay()]);
     return { done, themes, types, days, best: done.length >= 4 && themes[0] ? `${themes[0].k}${types[0] ? ', told as ' + types[0].k : ''}` : '' };
   }
 
   /* ---------------- The view ---------------- */
+  let busy = false; // Claude is changing a post under review
   let mode = innerWidth < 700 ? 'list' : 'month', month = new Date(new Date().getFullYear(), new Date().getMonth(), 1), ideaFilter = 'now', aiIdeas = [];
   A.NAV.push(['planner', 'Planner', 'calendar']);
   A.VIEWS.planner = (root) => {
@@ -301,7 +308,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
         const c = h('div', { class: 'cal-day' + (d.getMonth() !== month.getMonth() ? ' out' : '') + (k === today ? ' today' : '') + (slot ? ' slot' : ''), 'data-date': k }, h('div', { class: 'cal-n' }, h('span', {}, String(d.getDate())), h('button', { class: 'cal-add', 'aria-label': 'Add a post on ' + k, onclick: () => editPost({ date: k, time: (slots().find((s) => s.day === d.getDay()) || { time: '11:00' }).time }, again) }, '+')), ...posts.filter((p) => p.date === k).sort(byDate).map(card));
         c.addEventListener('dragover', (ev) => { ev.preventDefault(); c.classList.add('over'); });
         c.addEventListener('dragleave', () => c.classList.remove('over'));
-        c.addEventListener('drop', async (ev) => { ev.preventDefault(); c.classList.remove('over'); const p = ST.get('posts', ev.dataTransfer.getData('text/x-post')); if (p) { await ST.put('posts', { ...p, date: k, time: p.time || '11:00', status: p.status === 'idea' ? 'draft' : p.status }); again(); } });
+        c.addEventListener('drop', async (ev) => { ev.preventDefault(); c.classList.remove('over'); const p = ST.get('posts', ev.dataTransfer.getData('text/x-post')); if (p) { await ST.patch('posts', p.id, { date: k, time: p.time || '11:00', status: p.status === 'idea' ? 'draft' : p.status }); again(); } });
         grid.append(c);
       }
       const undated = live().filter((p) => !p.date && p.status !== 'posted');
@@ -321,7 +328,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       if (!all.length) { area.append(empty()); return; }
       const sel = new Set();
       const bar = h('div', { class: 'bulk-bar' });
-      const drawBar = () => { bar.innerHTML = ''; bar.append(h('span', {}, sel.size ? `${sel.size} selected` : 'Select posts to change several at once')); if (!sel.size) return; const st = h('select', { class: 'w-input', 'aria-label': 'Set status' }, h('option', { value: '' }, 'Set status…'), PS.STATUSES.map((s) => h('option', { value: s.id }, s.name))); st.addEventListener('change', async () => { for (const id of sel) await ST.put('posts', { ...ST.get('posts', id), status: st.value }); again(); }); bar.append(st, h('button', { class: 'btn', onclick: async () => { const z = await exportRange([...sel].map((i) => ST.get('posts', i))); if (await A.downloadBlob(z, 'cht-posts.zip')) toast('Saved'); } }, 'Download these')); };
+      const drawBar = () => { bar.innerHTML = ''; bar.append(h('span', {}, sel.size ? `${sel.size} selected` : 'Select posts to change several at once')); if (!sel.size) return; const st = h('select', { class: 'w-input', 'aria-label': 'Set status' }, h('option', { value: '' }, 'Set status…'), PS.STATUSES.map((s) => h('option', { value: s.id }, s.name))); st.addEventListener('change', async () => { for (const id of sel) await ST.patch('posts', id, { status: st.value }); again(); }); bar.append(st, h('button', { class: 'btn', onclick: async () => { const z = await exportRange([...sel].map((i) => ST.get('posts', i))); if (await A.downloadBlob(z, 'cht-posts.zip')) toast('Saved'); } }, 'Download these')); };
       const groups = [['Needs attention', (p) => p.date && p.date < today && p.status !== 'posted'], ['Coming up', (p) => p.date >= today && p.status !== 'posted'], ['Not scheduled', (p) => !p.date && p.status !== 'posted'], ['Posted', (p) => p.status === 'posted']];
       area.append(bar);
       for (const [n, fn] of groups) {
@@ -329,7 +336,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
         area.append(h('h3', { class: 'pl-sub' }, n));
         for (const p of l) {
           const ck = h('input', { type: 'checkbox', 'aria-label': 'Select ' + p.title }); ck.addEventListener('change', () => { ck.checked ? sel.add(p.id) : sel.delete(p.id); drawBar(); });
-          const st = h('select', { class: 'st ' + p.status, 'aria-label': 'Status of ' + p.title }, PS.STATUSES.map((s) => h('option', { value: s.id, selected: s.id === p.status }, s.name))); st.addEventListener('change', async () => { await ST.put('posts', { ...p, status: st.value }); again(); });
+          const st = h('select', { class: 'st ' + p.status, 'aria-label': 'Status of ' + p.title }, PS.STATUSES.map((s) => h('option', { value: s.id, selected: s.id === p.status }, s.name))); st.addEventListener('change', async () => { await ST.patch('posts', p.id, { status: st.value }); again(); });
           const missing = (p.platforms || []).filter((i) => !(p.captions || {})[i]).map((i) => PS.platform(i).name);
           area.append(h('div', { class: 'li' }, ck, thumbs.get(p.designId) ? h('img', { src: thumbs.get(p.designId), alt: '' }) : h('span', { class: 'li-x', style: `background:${pillar(p.pillar).color}` }), h('button', { class: 'li-t', onclick: () => editPost(p, again) }, h('b', {}, p.title), h('small', {}, [p.date && parse(p.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), niceTime(p.time), (p.platforms || []).map((i) => PS.platform(i).name).join(', ')].filter(Boolean).join(' · ')), p.status !== 'posted' && (missing.length || !p.designId) ? h('small', { class: 'miss' }, [!p.designId ? 'Needs a design' : '', missing.length ? 'No caption: ' + missing.join(', ') : ''].filter(Boolean).join(' · ')) : null), h('button', { class: 'btn', onclick: () => (p.designId && thumbs.has(p.designId) ? A.go('#design-' + p.designId) : makeNow(p)) }, p.designId && thumbs.has(p.designId) ? 'Open' : 'Make it'), st));
         }
@@ -368,7 +375,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       const seq = live().filter((p) => (p.platforms || []).includes('instagram') && (p.date || p.status === 'posted')).sort((x, y) => byDate(y, x));
       area.append(h('p', { class: 'hint' }, 'How the Instagram profile will look once everything is posted. Newest first. Drag one post onto another to swap their dates.'));
       const g = h('div', { class: 'ig-grid' });
-      for (const p of seq) { const c = h('button', { class: 'ig-cell', draggable: 'true', style: `--pc:${pillar(p.pillar).color}`, onclick: () => editPost(p, again) }, thumbs.get(p.designId) ? h('img', { src: thumbs.get(p.designId), alt: p.title }) : h('b', {}, p.title), h('small', {}, p.date ? parse(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '')); c.addEventListener('dragstart', (ev) => ev.dataTransfer.setData('text/x-post', p.id)); c.addEventListener('dragover', (ev) => ev.preventDefault()); c.addEventListener('drop', async (ev) => { ev.preventDefault(); const q = ST.get('posts', ev.dataTransfer.getData('text/x-post')); if (q && q.id !== p.id) { const a = { date: p.date, time: p.time }, b = { date: q.date, time: q.time }; await ST.put('posts', { ...p, ...b }); await ST.put('posts', { ...q, ...a }); again(); } }); g.append(c); }
+      for (const p of seq) { const c = h('button', { class: 'ig-cell', draggable: 'true', style: `--pc:${pillar(p.pillar).color}`, onclick: () => editPost(p, again) }, thumbs.get(p.designId) ? h('img', { src: thumbs.get(p.designId), alt: p.title }) : h('b', {}, p.title), h('small', {}, p.date ? parse(p.date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : '')); c.addEventListener('dragstart', (ev) => ev.dataTransfer.setData('text/x-post', p.id)); c.addEventListener('dragover', (ev) => ev.preventDefault()); c.addEventListener('drop', async (ev) => { ev.preventDefault(); const q = ST.get('posts', ev.dataTransfer.getData('text/x-post')); if (q && q.id !== p.id) { const a = { date: p.date, time: p.time }, b = { date: q.date, time: q.time }; await ST.patch('posts', p.id, b); await ST.patch('posts', q.id, a); again(); } }); g.append(c); }
       area.append(seq.length ? g : empty());
     }
 
@@ -390,7 +397,10 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
 
     const waiting = () => live().filter((p) => p.designId && thumbs.has(p.designId) && (p.status === 'review' || p.status === 'draft')).sort((a, b) => (a.status === b.status ? (a.date || '9999').localeCompare(b.date || '9999') : a.status === 'review' ? -1 : 1));
     // One post at a time, the way a follower sees it: slides, then words, then a yes or a note.
-    let at = '', undo = null;
+    let at = '', undo = null, editTimer = null;
+    // Caption edits are kept by post until they are stored, so changing tabs never drops them.
+    const edits = {};
+    const flush = async (id) => { const e = edits[id]; if (!e) return; delete edits[id]; await ST.patch('posts', id, { captions: e }); };
     const lab = (l, x) => h('label', {}, l, x);
     async function drawReview() {
       const q = waiting(), i = Math.max(0, q.findIndex((p) => p.id === at)), p = q[i];
@@ -402,22 +412,28 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       const caps = {}, cbox = h('div', { class: 'm-fields' }), flags = h('div', {});
       const empty = d.pages.map((pg, n) => (pg.elements.some((e) => e.type === 'image' && !e.src && !e.hidden) ? n + 1 : 0)).filter(Boolean);
       const check = () => { flags.innerHTML = ''; if (empty.length) flags.append(h('div', { class: 'note fix' }, `Slide${empty.length > 1 ? 's' : ''} ${empty.join(', ')} still need${empty.length > 1 ? '' : 's'} a photo.`)); for (const id of p.platforms || []) { const t = caps[id] ? caps[id].value : ''; if (!t) flags.append(h('div', { class: 'note warn' }, `No ${PS.platform(id).name} caption yet.`)); else for (const l of PS.copy.lint(t, id)) if (l.level !== 'note') flags.append(h('div', { class: 'note ' + l.level }, `${PS.platform(id).name}: ${l.msg}`)); } };
-      for (const [id, v] of Object.entries(p.captions || {})) if (v) { const t = h('textarea', { class: 'w-input', rows: 7 }); t.value = v; t.addEventListener('input', check); caps[id] = t; cbox.append(lab(PS.platform(id).name, t)); }
+      for (const [id, v] of Object.entries(p.captions || {})) if (v) { const t = h('textarea', { class: 'w-input', rows: 7 }); t.value = v; if ((edits[p.id] || {})[id] !== undefined) t.value = edits[p.id][id];
+        t.addEventListener('input', () => { check(); (edits[p.id] ??= {})[id] = t.value; clearTimeout(editTimer); editTimer = setTimeout(() => flush(p.id), 700); }); t.addEventListener('blur', () => flush(p.id)); caps[id] = t; cbox.append(lab(PS.platform(id).name, t)); }
       check();
       const date = h('input', { type: 'date', class: 'w-input', value: p.date || (openSlots(addDays(new Date(), 1), 8)[0] || {}).date || '' }), time = h('input', { type: 'time', class: 'w-input', value: p.time || '11:00' }), note = h('input', { class: 'w-input', placeholder: 'What should change?', value: p.feedback || '' });
-      const save = (x) => ST.put('posts', { ...ST.get('posts', p.id), captions: { ...p.captions, ...Object.fromEntries(Object.entries(caps).map(([k, t]) => [k, t.value])) }, ...x });
+      const save = async (x) => { await flush(p.id); return Object.keys(x).length ? ST.patch('posts', p.id, x) : ST.get('posts', p.id); };
       const when = () => ({ date: date.value, time: date.value ? time.value : '' });
       const fix = h('button', { class: 'btn', html: icon('sparkle', 16) + 'Let Claude change it' });
       fix.addEventListener('click', async () => {
         if (!note.value.trim()) { note.focus(); return; } if (!(await PS.ai.sampler())) { toast('This works when the page is open inside Claude.', 5000); return; }
-        fix.disabled = true; fix.textContent = 'Changing it…';
+        fix.disabled = true; fix.textContent = 'Changing it…'; busy = true; for (const t of Object.values(caps)) t.disabled = true;
+        const reset = () => { busy = false; for (const t of Object.values(caps)) t.disabled = false; fix.disabled = false; fix.innerHTML = icon('sparkle', 16) + 'Let Claude change it'; };
         try {
-          const was = PS.clone(d), cur = await save(when()), wasCaps = cur.captions, r = await PS.ai.revise(d, cur, note.value.trim());
-          if (r.n) { d.updatedAt = Date.now(); d.thumb = await PS.thumbnail(PS.pageDesign(d, 0), 440); await PS.db.put('designs', d); ST.designChanged(d); await ST.put('posts', { ...ST.get('posts', p.id), captions: r.captions, feedback: r.left || '' }); undo = { id: p.id, was, wasCaps }; }
+          const cur = await save({ ...when(), feedback: note.value.trim() }), work = PS.normalizeDesign(await PS.db.get('designs', p.designId)), was = PS.clone(work), wasCaps = cur.captions, r = await PS.ai.revise(work, cur, note.value.trim());
+          const now = await PS.db.get('designs', p.designId), post = ST.get('posts', p.id), open = A.S.design && A.S.design.id === work.id;
+          if (!now || !post || open || now.updatedAt !== was.updatedAt || post.updatedAt !== cur.updatedAt) { toast('This post was edited while Claude was working, so nothing was replaced. Ask again when you are done.', 7000); reset(); if (root.isConnected && location.hash === '#planner') again(); return; }
+          if (r.n) { work.updatedAt = ST.stamp(work.updatedAt); work.thumb = await PS.thumbnail(PS.pageDesign(work, 0), 440); await ST.keepVersion(was); await PS.db.put('designs', work); ST.designChanged(work); undo = { id: p.id, was, wasCaps, at: work.updatedAt }; }
+          await ST.patch('posts', p.id, { captions: r.captions, feedback: r.left || '' });
+          busy = false;
           toast(r.n ? `${r.n} change${r.n > 1 ? 's' : ''} made.${r.left ? ' ' + r.left : ''}` : r.left || 'Nothing needed to change.', 6000); again();
-        } catch (e) { toast(PS.ai.why(e), 5000); fix.disabled = false; fix.innerHTML = icon('sparkle', 16) + 'Let Claude change it'; }
+        } catch (e) { toast(PS.ai.why(e), 5000); reset(); }
       });
-      if (undo && undo.id === p.id) flags.prepend(h('div', { class: 'note' }, h('span', {}, 'Claude changed this one.'), h('button', { class: 'linkbtn', onclick: async () => { const u = undo; undo = null; u.was.updatedAt = Date.now(); await PS.db.put('designs', u.was); ST.designChanged(u.was); await ST.put('posts', { ...ST.get('posts', p.id), captions: u.wasCaps }); again(); } }, 'Put it back')));
+      if (undo && undo.id === p.id) flags.prepend(h('div', { class: 'note' }, h('span', {}, 'Claude changed this one.'), h('button', { class: 'linkbtn', onclick: async () => { const u = undo, cur = await PS.db.get('designs', u.was.id); undo = null; if (cur && cur.updatedAt === u.at) { u.was.updatedAt = ST.stamp(u.at); u.was.thumb = await PS.thumbnail(PS.pageDesign(u.was, 0), 440); await PS.db.put('designs', u.was); ST.designChanged(u.was); } else if (cur && cur.updatedAt > u.at) toast('The slides were edited since. The earlier version is in Version history.', 6000); await ST.patch('posts', p.id, { captions: u.wasCaps }); again(); } }, 'Put it back')));
       box.append(h('div', { class: 'rq-top' }, h('h2', {}, p.title), h('small', {}, `${i + 1} of ${q.length} · ${statusName(p.status)}`)), strip,
         h('div', { class: 'rq-b' }, cbox, h('div', { class: 'm-fields' }, flags, h('div', { class: 'two' }, lab('Date', date), lab('Time', time)), h('button', { class: 'btn primary', onclick: async () => { if (empty.length && !(await A.confirmModal('Approve without a photo?', `Slide ${empty.join(', ')} has an empty photo space.`, 'Approve anyway'))) return; await save({ ...when(), status: 'approved', feedback: '' }); toast('Approved'); next(); } }, 'Approve'), lab('Or ask for a change', note),
           h('div', { class: 'cap-tools' }, fix, h('button', { class: 'btn', onclick: async () => { if (!note.value.trim()) { note.focus(); return; } await save({ ...when(), status: 'draft', feedback: note.value.trim() }); toast('Note saved on the draft'); next(); } }, 'Save the note'), h('button', { class: 'btn', onclick: async () => { await save({}); A.go('#design-' + d.id); } }, 'Open design'), h('button', { class: 'btn ghost', onclick: async () => { await save({}); next(); } }, 'Skip')))));
@@ -446,7 +462,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
   };
   // Keep the open planner fresh when another device changes something.
   let t = null;
-  ST.on((coll) => { if (!/posts|designs|settings/.test(coll)) return; clearTimeout(t); t = setTimeout(() => { const r = A.$('#view-main'); if (!r.hidden && r._refresh && location.hash === '#planner' && !A.$('.modal-back') && !r.contains(document.activeElement)) r._refresh(); }, 400); });
+  ST.on((coll) => { if (!/posts|designs|settings/.test(coll)) return; clearTimeout(t); t = setTimeout(() => { const r = A.$('#view-main'); if (!r.hidden && r._refresh && location.hash === '#planner' && !busy && !A.$('.modal-back') && !r.contains(document.activeElement)) r._refresh(); }, 400); });
 
   /* ---------------- Coming up, on the home screen ---------------- */
   A.HOOKS.home.push(async () => {

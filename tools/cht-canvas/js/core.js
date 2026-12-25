@@ -58,7 +58,10 @@
 
   const timeout = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  PS.loadFonts = async function () {
+  // Text can only be measured once the brand fonts are in, so everything that lays out slides waits on this.
+  let fontsReady = null;
+  PS.loadFonts = () => (fontsReady ??= loadFonts());
+  async function loadFonts() {
     const link = document.getElementById('gfonts');
     if (link && !link.sheet) {
       await Promise.race([new Promise((r) => { link.onload = link.onerror = r; }), timeout(4000)]);
@@ -72,7 +75,7 @@
       }
     }
     await Promise.race([Promise.allSettled(jobs), timeout(6000)]);
-  };
+  }
 
   PS.cssFont = (fam) => `"${fam}", sans-serif`;
   PS.font = (e) => `${e.italic ? 'italic ' : ''}${e.fontWeight || 400} ${e.fontSize}px ${PS.cssFont(e.fontFamily)}`;
@@ -424,12 +427,13 @@
     };
   };
   // Upgrade designs saved before multi-page support.
+  const NUMERIC = ['x', 'y', 'w', 'h', 'rotation', 'strokeWidth', 'radius', 'opacity', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'cropZoom', 'cropX', 'cropY'];
   PS.normalizeDesign = function (d) {
     if (!Array.isArray(d.pages) || !d.pages.length) {
       d.pages = [{ id: PS.uid(), background: d.background || blankBg(), elements: d.elements || [] }];
     }
     delete d.background; delete d.elements;
-    for (const p of d.pages) { p.id = p.id || PS.uid(); p.background = p.background || blankBg(); p.elements = (p.elements || []).map((e) => ({ ...e, id: e.id || PS.uid() })); }
+    for (const p of d.pages) { p.id = p.id || PS.uid(); p.background = p.background || blankBg(); p.elements = (p.elements || []).map((e) => { const c = { ...e, id: e.id || PS.uid() }; for (const k of NUMERIC) if (c[k] != null && typeof c[k] !== 'number') { c[k] = parseFloat(c[k]); if (!isFinite(c[k])) delete c[k]; } return c; }); }
     return d;
   };
   PS.pageDesign = (d, i) => ({ width: d.width, height: d.height, background: d.pages[i].background, elements: d.pages[i].elements });

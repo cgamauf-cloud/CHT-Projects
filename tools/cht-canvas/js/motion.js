@@ -54,17 +54,22 @@
 
   const mime = () => ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
 
-  async function record(canvas, M, { move, music, onProgress, signal, draw = (ctx, t) => frame(ctx, M, t, move), sounds = null }) {
+  async function record(canvas, M, { move, music, onProgress, signal, draw = (ctx, t) => frame(ctx, M, t, move), sounds = null, voice = null }) {
     const type = mime();
     if (!type || !canvas.captureStream) throw new Error('This browser cannot record video. Chrome or Safari can.');
     const ctx = canvas.getContext('2d'), stream = canvas.captureStream(30);
     let ac = null, src = null;
-    if (music || sounds) { ac = new AudioContext(); await ac.resume(); }
+    if (music || sounds || voice) { ac = new AudioContext(); await ac.resume(); }
     const out = ac && ac.createMediaStreamDestination();
     if (sounds) sounds(ac, out);
+    let say = null;
+    if (voice) {
+      say = ac.createBufferSource(); say.buffer = await ac.decodeAudioData(await voice.arrayBuffer());
+      const v = ac.createGain(); v.gain.value = 1.2; say.connect(v); v.connect(out);
+    }
     if (music) {
       const buf = await ac.decodeAudioData(await music.arrayBuffer());
-      const g = ac.createGain(), loud = sounds ? 0.35 : 0.9;
+      const g = ac.createGain(), loud = voice ? 0.18 : sounds ? 0.35 : 0.9;
       src = ac.createBufferSource(); src.buffer = buf; src.loop = buf.duration < M.total; src.connect(g); g.connect(out);
       g.gain.setValueAtTime(0.0001, ac.currentTime); g.gain.linearRampToValueAtTime(loud, ac.currentTime + 0.4);
       g.gain.setValueAtTime(loud, ac.currentTime + Math.max(0.5, M.total - 1.5)); g.gain.linearRampToValueAtTime(0.0001, ac.currentTime + M.total);
@@ -73,21 +78,29 @@
     const chunks = [], rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 12e6, audioBitsPerSecond: 160e3 });
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const ended = new Promise((r) => (rec.onstop = r));
+    try {
     await draw(ctx, 0);
-    rec.start(500); if (src) src.start();
+    rec.start(500); if (src) src.start(); if (say) say.start(ac.currentTime + 0.3);
     const t0 = performance.now();
-    await new Promise((res) => {
+    await new Promise((res, rej) => {
       const tick = () => {
-        const t = (performance.now() - t0) / 1000;
-        if (t >= M.total || signal.aborted) { res(); return; }
-        draw(ctx, t); onProgress(t / M.total);
+        try {
+          const t = (performance.now() - t0) / 1000;
+          if (t >= M.total || signal.aborted) { res(); return; }
+          draw(ctx, t); onProgress(t / M.total);
+        } catch (e) { rej(e); return; }
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     rec.stop(); await ended;
-    if (src) { try { src.stop(); } catch (e) { /* already over */ } ac.close(); }
-    stream.getTracks().forEach((t) => t.stop());
+    } finally {
+      if (rec.state !== 'inactive') rec.stop();
+      if (src) { try { src.stop(); } catch (e) { /* already over */ } }
+      if (say) { try { say.stop(); } catch (e) { /* already over */ } }
+      if (ac) ac.close().catch(() => {});
+      stream.getTracks().forEach((t) => t.stop());
+    }
     if (signal.aborted) return null;
     return new Blob(chunks, { type: type.split(';')[0] });
   }
