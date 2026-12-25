@@ -1824,7 +1824,7 @@
     p.append(h('p', { class: 'hint' }, 'Click a color to apply it to the selection, or to the background when nothing is selected.'));
     // Text styles
     p.append(h('h4', {}, 'Text styles'));
-    p.append(h('div', { class: 'text-add' }, PS.BRAND_TEXT.map((t) => h('button', { style: t.style, onclick: () => addElements(scaleEls([t.el], baseScale())) }, t.name === 'Body' ? 'Body text — Open Sans' : t.name.toUpperCase()))));
+    p.append(h('div', { class: 'text-add' }, PS.BRAND_TEXT.map((t) => h('button', { style: t.style, onclick: () => addElements(scaleEls([t.el], baseScale())) }, t.name === 'Body' ? 'Body text, Open Sans' : t.name.toUpperCase()))));
     // Elements
     p.append(h('h4', {}, 'Brand elements'));
     const grid = h('div', { class: 'tpl-list' });

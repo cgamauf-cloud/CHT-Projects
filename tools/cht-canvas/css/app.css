@@ -563,3 +563,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .li { flex-wrap: wrap; } .li .li-t { flex: 1 1 60%; min-width: 0; } .li > .btn { margin-left: auto; }
   .idea-a button { min-height: 38px; } #btn-shortcuts { display: none; }
 }
+.series { margin-top: 18px; } .srow { display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; border: 1px solid var(--line); padding: 14px 16px; margin-top: -1px; } .srow p { margin: 3px 0 0; } .srow .low { color: #8a4b00; } .srow.off b { color: #6c6c6c; } .srow .cap-tools { margin: 0; }
+.lbl { display: block; font-size: 12px; margin-bottom: 6px; }

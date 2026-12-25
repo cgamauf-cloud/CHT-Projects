@@ -87,8 +87,10 @@
     const play = h('button', { class: 'btn', disabled: true }, 'Play'), go = h('button', { class: 'btn primary', disabled: true, html: icon('play', 16) + 'Record the Reel' }), stop = h('button', { class: 'btn', hidden: true }, 'Stop');
     play.addEventListener('click', async () => {
       if (playing) { playing.on = false; return; }
-      const me = (playing = { on: true }); play.textContent = 'Stop'; const P = await player(); const t0 = performance.now();
-      const tick = () => { const t = (performance.now() - t0) / 1000; if (!me.on || t > P.total || !canvas.isConnected) { stopAll(); playing = null; play.textContent = 'Play'; return; } P.draw(ctx, t); bar.firstChild.style.width = t / P.total * 100 + '%'; requestAnimationFrame(tick); }; tick();
+      const me = (playing = { on: true }); play.textContent = 'Stop'; let P; const end = () => { stopAll(); playing = null; play.textContent = 'Play'; };
+      try { P = await player(); } catch (e) { console.warn(e); end(); toast('One of these clips would not play. Remove it and try again.', 5000); return; }
+      const t0 = performance.now();
+      const tick = () => { const t = (performance.now() - t0) / 1000; if (!me.on || t > P.total || !canvas.isConnected) { end(); return; } try { P.draw(ctx, t); } catch (e) { console.warn(e); end(); return; } bar.firstChild.style.width = t / P.total * 100 + '%'; requestAnimationFrame(tick); }; tick();
     });
     go.addEventListener('click', async () => {
       if (playing) { playing.on = false; await new Promise((r) => setTimeout(r, 100)); }

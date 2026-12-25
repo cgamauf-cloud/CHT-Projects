@@ -16,6 +16,7 @@ Chicagoland Home + Theatre's studio for social content: write, design, check, pl
 
 **Tools**
 - One project, a month of posts
+- Repeating series (a rhythm and a topic list; tops the planner up six weeks ahead each time the page opens)
 - Reel from phone clips (titles, words on clips, clip sound, a voice memo, music)
 - Before and after video
 - Reviews into posts

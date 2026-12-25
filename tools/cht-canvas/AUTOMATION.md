@@ -56,3 +56,7 @@ Write two documents for each post, with the same made up id style (letters and d
 A scheduled Claude session can do this every week. A prompt to start from:
 
 > Read `posts` in the CHT Canvas artifact. List the open posting days for the next two weeks and the themes used in the last 30 days. Write up to three new posts that fill the biggest gaps, following AUTOMATION.md and the platform rules in js/claude.js. Use only facts found in the `facts` setting or in earlier posts. Save them with status `review`. Do not change or delete anything that is already there, and do not post anywhere.
+
+### Writing posts for a repeating series
+
+Series live in `settings` under ids that start with `series-`. The app fills the dates itself, so do not add dates for a series. Look for `posts` that have a `series` and no `designId`, take the topic from `brief`, write a design as above, then update that same post: read it first, keep every field, add `designId` and `captions`, set `status` to `review` and use the current time for `updatedAt`.

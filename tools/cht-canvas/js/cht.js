@@ -564,6 +564,14 @@
       T('7.2.4', 0, 0, 500, { fontFamily: 'Montserrat', fontSize: 120, fontWeight: 700, color: C.blue, lineHeight: 1 }),
       eyebrow('Dolby Atmos channels', 0, 135, 600, C.black, { fontSize: 20, letterSpacing: 5 }),
     ] },
+    { name: 'Photo callout, right', bg: '#333333', els: [
+      S('ellipse', 0, 21, 22, 22, { fill: C.blue }), rule(22, 30, 150, C.white, 3),
+      head('Hidden speaker', 192, 8, 420, 32, C.white), body('A few words about it.', 192, 54, 420, 24, C.white, { fontWeight: 400 }),
+    ] },
+    { name: 'Photo callout, left', bg: '#333333', els: [
+      head('Hidden speaker', 0, 8, 420, 32, C.white, { align: 'right' }), body('A few words about it.', 0, 54, 420, 24, C.white, { fontWeight: 400, align: 'right' }),
+      rule(440, 30, 150, C.white, 3), S('ellipse', 590, 21, 22, 22, { fill: C.blue }),
+    ] },
     { name: 'Quote', bg: '#ffffff', els: [
       T('“', 0, 0, 200, { fontFamily: 'Montserrat', fontSize: 160, fontWeight: 700, color: C.taupe, lineHeight: 1 }),
       body('Our family uses the theater every single night. It just works.', 0, 120, 760, 40, C.black, { fontWeight: 400, lineHeight: 1.4 }),
