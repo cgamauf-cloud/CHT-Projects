@@ -16,6 +16,9 @@ Chicagoland Home + Theatre's studio for social content: write, design, check, pl
 
 **Tools**
 - One project, a month of posts
+- What needs you: a daily list on the home page (due posts, reviews, missing photos, key dates, results to enter)
+- Dates worth a post: holidays and seasons worked out for any year, plus your own, shown in the month view
+- Turn an article into posts, proof image for client approval, monthly report image, tag book, outreach drafts, ad copy
 - Repeating series (a rhythm and a topic list; tops the planner up six weeks ahead each time the page opens)
 - Reel from phone clips (titles, words on clips, clip sound, a voice memo, music)
 - Before and after video

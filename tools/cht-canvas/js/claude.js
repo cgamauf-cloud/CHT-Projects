@@ -28,6 +28,8 @@
     { id: 'blog', name: 'Blog outline', extra: true, limit: 8000, fold: 8000, tags: [0, 0], words: [120, 500],
       rule: 'A blog post outline for the website. A title people would search for, a one sentence description under 155 characters, an opening paragraph, then 4 or 5 section headings with one or two sentences each, and three questions homeowners ask with short answers. No hashtags.' },
   );
+  PS.PLATFORMS.push({ id: 'ad', name: 'Ad copy', extra: true, limit: 3000, fold: 3000, tags: [0, 0], words: [40, 170],
+    rule: 'Copy for a paid ad on Facebook and Instagram. Give 3 options, numbered. Each option has three labelled lines: "Primary text:" (under 125 characters, the hook), "Headline:" (under 40 characters) and "Description:" (under 30 characters). After the options add one line that starts "Button:" and names the best fit of Learn more, Book now, Contact us or Get quote. No hashtags. No prices, discounts, deadlines or claims that cannot be proven.' });
   PS.SOCIAL = PS.PLATFORMS.filter((p) => !p.extra);
   PS.platform = (id) => PS.PLATFORMS.find((p) => p.id === id) || PS.PLATFORMS[0];
 

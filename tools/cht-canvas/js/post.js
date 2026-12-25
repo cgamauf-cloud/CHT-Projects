@@ -149,7 +149,7 @@
       });
       area.append(ask, h('div', { class: 'cap-tools' }, write,
         h('button', { class: 'btn', onclick: () => ta.value && copyText(ta.value, `${P.name} caption copied`) }, 'Copy'),
-        h('button', { class: 'btn', onclick: (ev) => A.openPopover(ev.currentTarget, snippetMenu(insert)) }, 'Insert')), ta, meta, notes);
+        h('button', { class: 'btn', onclick: (ev) => A.openPopover(ev.currentTarget, snippetMenu(insert, P.id)) }, 'Insert')), ta, meta, notes);
     };
     drawTabs(); drawArea();
     p.append(h('h4', {}, 'Captions'), tabs, area);
@@ -190,10 +190,11 @@
   ];
   const DEFAULT_CTAS = ['Send us a message to start planning yours.', 'Save this for your next project.', 'Come and experience it in our Chicago showroom.', 'Tag someone who is building right now.', 'Have plans on your desk? Send them over and we will mark them up with you.'];
   const tagSets = () => PS.store.setting('hashtags', DEFAULT_TAGS), ctas = () => PS.store.setting('ctas', DEFAULT_CTAS);
-  function snippetMenu(insert) {
+  function snippetMenu(insert, platform) {
     const box = h('div', { class: 'snips' });
     const it = (label, sub, fn) => h('button', { onclick: () => { A.closePopover(); fn(); } }, h('b', {}, label), h('small', {}, sub));
     box.append(h('h5', {}, 'Hashtag sets'), ...tagSets().map((t) => it(t.name, t.text, () => insert(t.text))), h('h5', {}, 'Calls to action'), ...ctas().map((t) => it(t, '', () => insert(t))),
+      ...((tags) => (tags.length ? [h('h5', {}, 'Tag someone'), ...tags.map(([r, t]) => it(r.name, t, () => insert(' ' + t)))] : []))(PS.desk ? PS.desk.book().map((r) => [r, PS.desk.tagFor(r, platform)]).filter((x) => x[1]) : []),
       h('h5', {}, 'Links'), it('Tracked link', 'Shows which post brought the visit', () => linkDialog(insert)));
     return box;
   }

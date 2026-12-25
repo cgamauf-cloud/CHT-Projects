@@ -305,7 +305,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
       for (let i = 0; i < weeks * 7; i++) {
         const d = addDays(first, i), k = iso(d);
         const slot = slots().some((s) => s.day === d.getDay()) && k >= today;
-        const c = h('div', { class: 'cal-day' + (d.getMonth() !== month.getMonth() ? ' out' : '') + (k === today ? ' today' : '') + (slot ? ' slot' : ''), 'data-date': k }, h('div', { class: 'cal-n' }, h('span', {}, String(d.getDate())), h('button', { class: 'cal-add', 'aria-label': 'Add a post on ' + k, onclick: () => editPost({ date: k, time: (slots().find((s) => s.day === d.getDay()) || { time: '11:00' }).time }, again) }, '+')), ...posts.filter((p) => p.date === k).sort(byDate).map(card));
+        const c = h('div', { class: 'cal-day' + (d.getMonth() !== month.getMonth() ? ' out' : '') + (k === today ? ' today' : '') + (slot ? ' slot' : ''), 'data-date': k }, h('div', { class: 'cal-n' }, h('span', {}, String(d.getDate())), h('button', { class: 'cal-add', 'aria-label': 'Add a post on ' + k, onclick: () => editPost({ date: k, time: (slots().find((s) => s.day === d.getDay()) || { time: '11:00' }).time }, again) }, '+')), ...(PS.desk ? PS.desk.dayMarks(k, again) : []), ...posts.filter((p) => p.date === k).sort(byDate).map(card));
         c.addEventListener('dragover', (ev) => { ev.preventDefault(); c.classList.add('over'); });
         c.addEventListener('dragleave', () => c.classList.remove('over'));
         c.addEventListener('drop', async (ev) => { ev.preventDefault(); c.classList.remove('over'); const p = ST.get('posts', ev.dataTransfer.getData('text/x-post')); if (p) { await ST.patch('posts', p.id, { date: k, time: p.time || '11:00', status: p.status === 'idea' ? 'draft' : p.status }); again(); } });
@@ -382,7 +382,7 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     function drawResults() {
       const I = insights(), file = h('input', { type: 'file', accept: '.csv', hidden: true });
       file.addEventListener('change', async () => { try { const x = await importResults(await file.files[0].text()); toast(`${x.hit} matched, ${x.made} older posts added`, 5000); again(); } catch (e) { toast(e.message, 6000); } });
-      area.append(h('div', { class: 'cap-tools' }, h('button', { class: 'btn', onclick: () => file.click() }, 'Import numbers from Meta (.csv)'), file, h('span', { class: 'hint' }, 'In Meta Business Suite: Insights, Content, Export.')));
+      area.append(h('div', { class: 'cap-tools' }, h('button', { class: 'btn', onclick: () => file.click() }, 'Import numbers from Meta (.csv)'), h('button', { class: 'btn', onclick: () => PS.desk.reportDialog() }, 'Monthly report'), file, h('span', { class: 'hint' }, 'In Meta Business Suite: Insights, Content, Export.')));
       area.append(h('p', { class: 'hint' }, 'Type in the numbers from Instagram a week after posting. Saves and shares count most, because that is how posts reach new people.'));
       const posted = live().filter((p) => p.status === 'posted').sort((x, y) => byDate(y, x));
       if (!posted.length) { area.append(h('div', { class: 'empty' }, 'Mark a post as Posted and it shows up here.')); return; }
@@ -476,5 +476,5 @@ Reply with only a JSON array, one object per date in order: {"n": 1, "title": "3
     const t0 = up.find((p) => p.date <= today && thumbs.has(p.designId)); if (t0) el.querySelector('.section-head').append(h('button', { class: 'btn primary', onclick: () => postNow(t0, () => A.route()) }, 'Post today’s now'));
   });
 
-  PS.planner = { iso, addDays, postNow, importResults, shotList, editPost, build, autoPlan, openSlots, ics, csv, exportRange, IDEAS, insights };
+  PS.planner = { show: (m) => { mode = m; A.go('#planner'); }, iso, addDays, postNow, importResults, shotList, editPost, build, autoPlan, openSlots, ics, csv, exportRange, IDEAS, insights };
 })();

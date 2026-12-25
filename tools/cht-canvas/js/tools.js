@@ -148,7 +148,7 @@
       const designs = (await PS.db.all('designs')) || [], templates = (await PS.db.all('templates')) || [], uploads = [];
       for (const u of PS.uploads.values()) { if (u.src.startsWith('data:')) { uploads.push(u); continue; } const im = await PS.loadImage(u.src); if (!im) continue; const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); uploads.push({ ...u, src: c.toDataURL('image/jpeg', 0.92) }); }
       const b = new Blob([JSON.stringify({ app: 'cht-canvas-backup', version: 1, made: new Date().toISOString(), designs, templates, uploads, posts: ST.list('posts'), settings: ST.list('settings') })], { type: 'application/json' });
-      if (await A.downloadBlob(b, `cht-canvas-backup-${new Date().toISOString().slice(0, 10)}.json`)) toast('Backup saved'); make.disabled = false;
+      if (await A.downloadBlob(b, `cht-canvas-backup-${new Date().toISOString().slice(0, 10)}.json`)) { toast('Backup saved'); try { localStorage.setItem('ps.lastBackup', Date.now()); } catch (e) { /* storage blocked */ } } make.disabled = false;
     });
     file.addEventListener('change', async () => {
       try {

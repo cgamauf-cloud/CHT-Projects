@@ -565,3 +565,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .series { margin-top: 18px; } .srow { display: flex; gap: 16px; justify-content: space-between; align-items: center; flex-wrap: wrap; border: 1px solid var(--line); padding: 14px 16px; margin-top: -1px; } .srow p { margin: 3px 0 0; } .srow .low { color: #8a4b00; } .srow.off b { color: #6c6c6c; } .srow .cap-tools { margin: 0; }
 .lbl { display: block; font-size: 12px; margin-bottom: 6px; }
+
+.cal-m { border: 0; background: none; padding: 0; text-align: left; font-size: 11px; line-height: 1.25; color: #0079A8; font-weight: 600; cursor: pointer; } .cal-m:hover { text-decoration: underline; } .cal-m.done { color: var(--muted); font-weight: 400; }
+.todo { background: #fff; border: 1px solid var(--line); } .todo-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); } .todo-row:first-child { border-top: 0; } .todo-row > div { flex: 1; min-width: 0; display: grid; gap: 2px; } .todo-row b { font-size: 14px; } .todo-row small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tagrow { display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr auto; gap: 8px; margin-bottom: 8px; } label.check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+@media (max-width: 760px) { .tagrow { grid-template-columns: 1fr 1fr; padding-bottom: 10px; border-bottom: 1px solid var(--line); } .todo-row { flex-wrap: wrap; } .todo-row > div { flex-basis: 100%; } .todo-row small { white-space: normal; } }
